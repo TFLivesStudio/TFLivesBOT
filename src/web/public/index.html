@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nori Dashboard — TFLivesBOT</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Vista de inicio de sesión -->
+  <div id="login-view" class="login-screen hidden">
+    <div class="login-card">
+      <div class="brand-badge">N</div>
+      <h1>Nori Dashboard</h1>
+      <p class="muted">
+        Panel de administración oficial de <strong>TFLivesBOT</strong>.
+        Solo el dueño del servidor y usuarios con el rol <strong>Admin</strong> configurado pueden ingresar.
+      </p>
+      <div id="login-error" class="alert alert-error hidden"></div>
+      <a href="/auth/login" class="btn btn-primary btn-block">Iniciar sesión con Discord</a>
+      <button id="btn-logout-unauth" class="btn btn-secondary btn-block hidden" type="button">Cerrar sesión</button>
+    </div>
+  </div>
+
+  <!-- Vista principal autenticada -->
+  <div id="app-view" class="layout hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-badge sm">N</div>
+        <div>
+          <div class="brand-name">Nori</div>
+          <div class="brand-sub" id="guild-name">TFLives</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-tab="status">Estado</button>
+        <button class="nav-item" data-tab="modules">Módulos</button>
+        <button class="nav-item" data-tab="settings">Canales y Roles</button>
+        <button class="nav-item" data-tab="automod">Automod y Whitelist</button>
+        <button class="nav-item" data-tab="levels">Niveles y Metas</button>
+        <button class="nav-item" data-tab="boost">Server Boost</button>
+        <button class="nav-item" data-tab="responses">Respuestas de Nori</button>
+        <button class="nav-item" data-tab="contexts">Contexto por Canal</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <div id="user-name" class="user-name">Admin</div>
+          <button id="btn-logout" class="link-btn" type="button">Cerrar sesión</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Tab: Estado -->
+      <section class="tab-panel active" id="tab-status">
+        <div class="panel-header">
+          <h2>Estado General</h2>
+          <button id="btn-refresh-status" class="btn btn-secondary" type="button">Actualizar</button>
+        </div>
+        <div class="stats-grid" id="status-cards"></div>
+      </section>
+
+      <!-- Tab: Módulos -->
+      <section class="tab-panel" id="tab-modules">
+        <div class="panel-header">
+          <h2>Módulos (En vivo)</h2>
+          <p class="muted">Activa o desactiva cualquier módulo al instante sin reiniciar el bot.</p>
+        </div>
+        <div class="modules-grid" id="modules-list"></div>
+      </section>
+
+      <!-- Tab: Canales y Roles -->
+      <section class="tab-panel" id="tab-settings">
+        <div class="panel-header">
+          <h2>Canales y Roles</h2>
+          <p class="muted">Todos los IDs se configuran aquí. Nunca se hardcodea ningún rol ni canal.</p>
+        </div>
+        <form id="settings-form" class="card form-grid">
+          <label>Rol Admin (Dashboard y Moderación)
+            <select name="adminRoleId" id="sel-admin-role"></select>
+          </label>
+          <label>Rol de Tickets (@tickets)
+            <select name="ticketRoleId" id="sel-ticket-role"></select>
+          </label>
+          <label>Canal de Logs Generales (<code>logs</code>)
+            <select name="generalLogChannelId" id="sel-general-log"></select>
+          </label>
+          <label>Canal de Tickets Logs (<code>tickets logs</code>)
+            <select name="ticketLogChannelId" id="sel-ticket-log"></select>
+          </label>
+          <label>Categoría para crear Tickets
+            <select name="ticketCategoryId" id="sel-ticket-category"></select>
+          </label>
+          <label>Canal de Server Boost
+            <select name="boostChannelId" id="sel-boost-channel"></select>
+          </label>
+          <label>Canal Join-to-Create (voz generadora)
+            <select name="jtcChannelId" id="sel-jtc-channel"></select>
+          </label>
+          <label>Categoría para salas temporales de voz
+            <select name="jtcCategoryId" id="sel-jtc-category"></select>
+          </label>
+          <label>Idioma por defecto
+            <select name="defaultLanguage" id="sel-default-lang">
+              <option value="es">Español (ES)</option>
+              <option value="en">Inglés (EN)</option>
+            </select>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar configuración</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Tab: Automod y Whitelist -->
+      <section class="tab-panel" id="tab-automod">
+        <div class="panel-header">
+          <h2>Automod y Whitelist de Dominios</h2>
+          <p class="muted">Dominios permitidos aunque el bloqueo de enlaces esté activo (ej. <code>modrinth.com</code>).</p>
+        </div>
+        <div class="card">
+          <form id="whitelist-form" class="inline-form">
+            <input type="text" id="whitelist-input" placeholder="Ej: modrinth.com" required />
+            <button type="submit" class="btn btn-primary">Añadir dominio</button>
+          </form>
+          <div id="whitelist-tags" class="tag-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab: Niveles y Metas -->
+      <section class="tab-panel" id="tab-levels">
+        <div class="panel-header">
+          <h2>Niveles y Roles por Metas</h2>
+          <p class="muted">Ejemplo: Nivel 10, 30, 50. Un usuario en nivel 12 o 18 conserva el rol de nivel 10.</p>
+        </div>
+        <div class="card">
+          <form id="level-role-form" class="inline-form">
+            <input type="number" id="level-input" min="1" max="500" placeholder="Nivel (ej. 10)" required />
+            <select id="level-role-select" required></select>
+            <button type="submit" class="btn btn-primary">Guardar meta</button>
+          </form>
+          <div id="level-roles-list" class="list-rows"></div>
+        </div>
+      </section>
+
+      <!-- Tab: Server Boost -->
+      <section class="tab-panel" id="tab-boost">
+        <div class="panel-header">
+          <h2>Mensaje de Agradecimiento por Server Boost</h2>
+          <p class="muted">Variables disponibles: <code>{user}</code>, <code>{username}</code>, <code>{server}</code>, <code>{boostCount}</code>, <code>{boostTier}</code></p>
+        </div>
+        <form id="boost-form" class="card form-stack">
+          <label class="checkbox-row">
+            <input type="checkbox" id="boost-use-embed" />
+            <span>Enviar como embed con color <code>#509efc</code></span>
+          </label>
+          <label>Título del embed
+            <input type="text" id="boost-title" maxlength="250" />
+          </label>
+          <label>Descripción del embed
+            <textarea id="boost-desc" rows="3" maxlength="1800"></textarea>
+          </label>
+          <label>Mensaje de texto plano (si el embed está desactivado)
+            <textarea id="boost-text" rows="2" maxlength="1800"></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar mensaje de Boost</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Tab: Respuestas de Nori -->
+      <section class="tab-panel" id="tab-responses">
+        <div class="panel-header">
+          <h2>Respuestas Modulares de Nori</h2>
+          <p class="muted">Nori responde en ES o EN automáticamente usando estas plantillas (sin depender de APIs externas).</p>
+        </div>
+        <form id="response-form" class="card form-stack">
+          <div class="form-grid">
+            <label>Categoría
+              <select id="resp-category">
+                <option value="general">general</option>
+                <option value="reports">reports</option>
+                <option value="bugs">bugs</option>
+                <option value="payments">payments</option>
+                <option value="partnerships">partnerships</option>
+                <option value="levels">levels</option>
+              </select>
+            </label>
+            <label>Prioridad (0–100)
+              <input type="number" id="resp-priority" min="0" max="100" value="15" />
+            </label>
+          </div>
+          <label>Palabras clave separadas por comas
+            <input type="text" id="resp-keywords" placeholder="ej: modpack, instalar, forge" required />
+          </label>
+          <label>Respuesta en Español
+            <textarea id="resp-es" rows="2" required></textarea>
+          </label>
+          <label>Respuesta en Inglés
+            <textarea id="resp-en" rows="2" required></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Añadir respuesta</button>
+          </div>
+        </form>
+        <div id="responses-list" class="list-rows"></div>
+      </section>
+
+      <!-- Tab: Contexto por Canal -->
+      <section class="tab-panel" id="tab-contexts">
+        <div class="panel-header">
+          <h2>Contexto y Reglas por ID de Canal</h2>
+          <p class="muted">Explícale a Nori de qué trata cada canal o foro para que adapte sus respuestas.</p>
+        </div>
+        <form id="context-form" class="card form-stack">
+          <div class="form-grid">
+            <label>Canal
+              <select id="ctx-channel-id" required></select>
+            </label>
+            <label>Nombre / Etiqueta del espacio
+              <input type="text" id="ctx-label" placeholder="Ej: Foro de Soporte de Mods" required />
+            </label>
+          </div>
+          <label>Descripción / Contexto del canal
+            <textarea id="ctx-description" rows="2" placeholder="Explica para qué sirve este canal..."></textarea>
+          </label>
+          <label>Reglas personalizadas que Nori debe recordar
+            <textarea id="ctx-rules" rows="2" placeholder="Ej: Adjunta siempre el crash log y la versión del juego."></textarea>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="ctx-autoreply" checked />
+            <span>Permitir auto-respuesta por palabras clave en este canal</span>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar contexto de canal</button>
+          </div>
+        </form>
+        <div id="contexts-list" class="list-rows"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
