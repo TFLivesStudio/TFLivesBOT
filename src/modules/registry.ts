@@ -11,16 +11,20 @@ import { moderationModule } from './moderation';
 import { musicModule } from './music';
 import { autorolesModule } from './roles/autoroles';
 import { tempRolesModule } from './roles/tempRoles';
+import { rulesModule } from './rules';
 import { ticketsModule } from './tickets';
 import { joinToCreateModule } from './voice';
+import { welcomeModule } from './welcome';
 
 export const ALL_MODULES: BotModule[] = [
   logsModule,
   moderationModule,
   automodModule,
   ticketsModule,
-  levelsModule,
+  rulesModule,
+  welcomeModule,
   boostModule,
+  levelsModule,
   joinToCreateModule,
   assistantModule,
   autorolesModule,

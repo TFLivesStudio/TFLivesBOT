@@ -1,4 +1,4 @@
-import { Events, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { Events, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, type GuildMember } from 'discord.js';
 import { isGuildAdmin } from '../../core/context';
 import { createNoriEmbed } from '../../core/embed';
 import type { BotModule } from '../../core/module';
@@ -16,7 +16,8 @@ const tracker = new SpamTracker(500);
 const commands = [
   new SlashCommandBuilder()
     .setName('automod')
-    .setDescription('Gestiona la whitelist de dominios permitidos en automoderación')
+    .setDescription('Gestiona la automoderación, whitelist y palabras prohibidas')
+    .addSubcommand((sub) => sub.setName('status').setDescription('Muestra la configuración activa de automod'))
     .addSubcommandGroup((group) =>
       group
         .setName('whitelist')
@@ -34,6 +35,24 @@ const commands = [
             .addStringOption((o) => o.setName('dominio').setDescription('Dominio a eliminar').setRequired(true))
         )
         .addSubcommand((sub) => sub.setName('list').setDescription('Lista los dominios permitidos'))
+    )
+    .addSubcommandGroup((group) =>
+      group
+        .setName('badword')
+        .setDescription('Palabras prohibidas bloqueadas por automod')
+        .addSubcommand((sub) =>
+          sub
+            .setName('add')
+            .setDescription('Añade una palabra prohibida')
+            .addStringOption((o) => o.setName('palabra').setDescription('Palabra a bloquear').setRequired(true))
+        )
+        .addSubcommand((sub) =>
+          sub
+            .setName('remove')
+            .setDescription('Elimina una palabra prohibida')
+            .addStringOption((o) => o.setName('palabra').setDescription('Palabra a quitar').setRequired(true))
+        )
+        .addSubcommand((sub) => sub.setName('list').setDescription('Lista las palabras prohibidas'))
     )
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .toJSON()
@@ -145,59 +164,111 @@ export const automodModule: BotModule = {
   },
   async handleCommand(interaction, ctx) {
     if (interaction.commandName !== 'automod' || !interaction.guild) return false;
-    const member = interaction.member as import('discord.js').GuildMember | null;
+    const member = interaction.member as GuildMember | null;
     if (!member || !(await isGuildAdmin(member, ctx))) {
       await interaction.reply({
-        content: 'Solo administradores pueden gestionar la whitelist de automod.',
+        content: 'Solo administradores pueden gestionar automod.',
         flags: MessageFlags.Ephemeral
       });
       return true;
     }
 
+    const group = interaction.options.getSubcommandGroup(false);
     const sub = interaction.options.getSubcommand();
     const guildId = interaction.guild.id;
 
-    if (sub === 'list') {
-      const domains = await ctx.guildRepo.listWhitelistDomains(guildId);
-      const embed = createNoriEmbed('Automod • Whitelist')
-        .setTitle('Dominios permitidos')
-        .setDescription(
-          domains.length === 0
-            ? 'No hay dominios en la whitelist.'
-            : domains.map((d) => `• \`${d}\``).join('\n')
+    if (!group && sub === 'status') {
+      const [enabled, cfg, whitelist] = await Promise.all([
+        ctx.modules.isEnabled(guildId, 'automod'),
+        ctx.modules.getConfig<AutomodConfig>(guildId, 'automod'),
+        ctx.guildRepo.listWhitelistDomains(guildId)
+      ]);
+      const embed = createNoriEmbed('Automod • Estado')
+        .setTitle('Configuración activa de Automod')
+        .addFields(
+          { name: 'Estado', value: enabled ? '🟢 Activo' : '🔴 Desactivado', inline: true },
+          { name: 'Invitaciones', value: cfg.blockInvites ? 'Bloqueadas' : 'Permitidas', inline: true },
+          { name: 'Enlaces externos', value: cfg.blockLinks ? 'Bloqueados' : 'Permitidos', inline: true },
+          { name: 'Máx. menciones', value: String(cfg.maxMentions), inline: true },
+          { name: 'Spam máx. msgs', value: `${cfg.spamMaxMessages} / ${Math.round(cfg.spamWindowMs / 1000)}s`, inline: true },
+          { name: 'Cuenta comprometida', value: cfg.compromisedAction, inline: true },
+          { name: 'Whitelist', value: whitelist.length ? whitelist.map((d) => `\`${d}\``).join(', ') : 'Vacía' },
+          { name: 'Palabras prohibidas', value: `${(cfg.bannedWords ?? []).length} registradas` }
         );
       await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
       return true;
     }
 
-    const rawDomain = interaction.options.getString('dominio', true);
-    const domain = normalizeDomain(rawDomain);
-    if (!domain || !domain.includes('.')) {
-      await interaction.reply({
-        content: 'Introduce un dominio válido (por ejemplo: `modrinth.com`).',
-        flags: MessageFlags.Ephemeral
-      });
-      return true;
+    if (group === 'badword') {
+      const cfg = await ctx.modules.getConfig<AutomodConfig>(guildId, 'automod');
+      const list = Array.isArray(cfg.bannedWords) ? [...cfg.bannedWords] : [];
+
+      if (sub === 'list') {
+        const embed = createNoriEmbed('Automod • Palabras prohibidas')
+          .setTitle('Palabras bloqueadas')
+          .setDescription(list.length ? list.map((w) => `• \`${w}\``).join('\n') : 'No hay palabras prohibidas.');
+        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        return true;
+      }
+
+      const word = interaction.options.getString('palabra', true).trim().toLowerCase();
+      if (sub === 'add') {
+        const next = Array.from(new Set([...list, word]));
+        await ctx.modules.updateConfig(guildId, 'automod', { bannedWords: next });
+        await interaction.reply({ content: `Palabra \`${word}\` añadida al filtro.`, flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      if (sub === 'remove') {
+        const next = list.filter((w) => w.toLowerCase() !== word);
+        await ctx.modules.updateConfig(guildId, 'automod', { bannedWords: next });
+        await interaction.reply({ content: `Palabra \`${word}\` eliminada del filtro.`, flags: MessageFlags.Ephemeral });
+        return true;
+      }
     }
 
-    if (sub === 'add') {
-      await ctx.guildRepo.addWhitelistDomain(guildId, domain, interaction.user.id);
-      await interaction.reply({
-        content: `Dominio \`${domain}\` añadido a la whitelist de automod.`,
-        flags: MessageFlags.Ephemeral
-      });
-      return true;
-    }
+    if (group === 'whitelist') {
+      if (sub === 'list') {
+        const domains = await ctx.guildRepo.listWhitelistDomains(guildId);
+        const embed = createNoriEmbed('Automod • Whitelist')
+          .setTitle('Dominios permitidos')
+          .setDescription(
+            domains.length === 0
+              ? 'No hay dominios en la whitelist.'
+              : domains.map((d) => `• \`${d}\``).join('\n')
+          );
+        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        return true;
+      }
 
-    if (sub === 'remove') {
-      const removed = await ctx.guildRepo.removeWhitelistDomain(guildId, domain);
-      await interaction.reply({
-        content: removed
-          ? `Dominio \`${domain}\` eliminado de la whitelist.`
-          : `El dominio \`${domain}\` no estaba en la whitelist.`,
-        flags: MessageFlags.Ephemeral
-      });
-      return true;
+      const rawDomain = interaction.options.getString('dominio', true);
+      const domain = normalizeDomain(rawDomain);
+      if (!domain || !domain.includes('.')) {
+        await interaction.reply({
+          content: 'Introduce un dominio válido (por ejemplo: `modrinth.com`).',
+          flags: MessageFlags.Ephemeral
+        });
+        return true;
+      }
+
+      if (sub === 'add') {
+        await ctx.guildRepo.addWhitelistDomain(guildId, domain, interaction.user.id);
+        await interaction.reply({
+          content: `Dominio \`${domain}\` añadido a la whitelist de automod.`,
+          flags: MessageFlags.Ephemeral
+        });
+        return true;
+      }
+
+      if (sub === 'remove') {
+        const removed = await ctx.guildRepo.removeWhitelistDomain(guildId, domain);
+        await interaction.reply({
+          content: removed
+            ? `Dominio \`${domain}\` eliminado de la whitelist.`
+            : `El dominio \`${domain}\` no estaba en la whitelist.`,
+          flags: MessageFlags.Ephemeral
+        });
+        return true;
+      }
     }
 
     return true;

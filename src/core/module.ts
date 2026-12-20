@@ -3,7 +3,7 @@ import type {
   Interaction,
   RESTPostAPIChatInputApplicationCommandsJSONBody
 } from 'discord.js';
-import type { ModuleKey } from '../config/constants';
+import { ALWAYS_ACTIVE_MODULES, type ModuleKey } from '../config/constants';
 import type { GuildRepository } from '../db/repositories/guildRepo';
 import type { BotContext } from './context';
 
@@ -12,6 +12,7 @@ export interface BotModule {
   name: string;
   description: string;
   defaultEnabled: boolean;
+  alwaysActive?: boolean;
   defaultConfig: Record<string, unknown>;
   commands: RESTPostAPIChatInputApplicationCommandsJSONBody[];
   register(ctx: BotContext): void;
@@ -43,6 +44,10 @@ export class ModuleManager {
     return this.definitions.get(key);
   }
 
+  isAlwaysActive(key: ModuleKey): boolean {
+    return ALWAYS_ACTIVE_MODULES.has(key) || Boolean(this.definitions.get(key)?.alwaysActive);
+  }
+
   getDefaultConfigsMap(): Partial<Record<ModuleKey, Record<string, unknown>>> {
     const map: Partial<Record<ModuleKey, Record<string, unknown>>> = {};
     for (const [key, mod] of this.definitions.entries()) {
@@ -58,25 +63,24 @@ export class ModuleManager {
   private async loadState(guildId: string, key: ModuleKey): Promise<CachedModuleState> {
     const ck = this.cacheKey(guildId, key);
     const cached = this.cache.get(ck);
-    if (cached) return cached;
+    if (cached) {
+      return this.isAlwaysActive(key) ? { ...cached, enabled: true } : cached;
+    }
 
     const def = this.definitions.get(key);
     const row = await this.guildRepo.getModule(guildId, key);
-    const state: CachedModuleState = row
-      ? {
-          enabled: row.enabled,
-          config: { ...(def?.defaultConfig ?? {}), ...(row.config ?? {}) }
-        }
-      : {
-          enabled: def?.defaultEnabled ?? false,
-          config: { ...(def?.defaultConfig ?? {}) }
-        };
+    const enabled = this.isAlwaysActive(key) ? true : (row ? row.enabled : (def?.defaultEnabled ?? false));
+    const state: CachedModuleState = {
+      enabled,
+      config: { ...(def?.defaultConfig ?? {}), ...(row?.config ?? {}) }
+    };
 
     this.cache.set(ck, state);
     return state;
   }
 
   async isEnabled(guildId: string, key: ModuleKey): Promise<boolean> {
+    if (this.isAlwaysActive(key)) return true;
     const state = await this.loadState(guildId, key);
     return state.enabled;
   }
@@ -87,9 +91,10 @@ export class ModuleManager {
   }
 
   async setEnabled(guildId: string, key: ModuleKey, enabled: boolean): Promise<CachedModuleState> {
+    const enforced = this.isAlwaysActive(key) ? true : enabled;
     const current = await this.loadState(guildId, key);
-    const saved = await this.guildRepo.upsertModule(guildId, key, enabled, current.config);
-    const next: CachedModuleState = { enabled: saved.enabled, config: saved.config };
+    const saved = await this.guildRepo.upsertModule(guildId, key, enforced, current.config);
+    const next: CachedModuleState = { enabled: this.isAlwaysActive(key) ? true : saved.enabled, config: saved.config };
     this.cache.set(this.cacheKey(guildId, key), next);
     return next;
   }
@@ -101,8 +106,9 @@ export class ModuleManager {
   ): Promise<CachedModuleState> {
     const current = await this.loadState(guildId, key);
     const merged = { ...current.config, ...patch };
-    const saved = await this.guildRepo.upsertModule(guildId, key, current.enabled, merged);
-    const next: CachedModuleState = { enabled: saved.enabled, config: saved.config };
+    const enforced = this.isAlwaysActive(key) ? true : current.enabled;
+    const saved = await this.guildRepo.upsertModule(guildId, key, enforced, merged);
+    const next: CachedModuleState = { enabled: enforced, config: saved.config };
     this.cache.set(this.cacheKey(guildId, key), next);
     return next;
   }
@@ -114,6 +120,7 @@ export class ModuleManager {
       description: string;
       enabled: boolean;
       defaultEnabled: boolean;
+      alwaysActive: boolean;
       config: Record<string, unknown>;
     }>
   > {
@@ -121,10 +128,12 @@ export class ModuleManager {
     const rowMap = new Map(rows.map((r) => [r.moduleKey, r]));
 
     return this.getDefinitions().map((def) => {
+      const alwaysActive = this.isAlwaysActive(def.key);
       const row = rowMap.get(def.key);
-      const state: CachedModuleState = row
-        ? { enabled: row.enabled, config: { ...def.defaultConfig, ...(row.config ?? {}) } }
-        : { enabled: def.defaultEnabled, config: { ...def.defaultConfig } };
+      const state: CachedModuleState = {
+        enabled: alwaysActive ? true : (row ? row.enabled : def.defaultEnabled),
+        config: { ...def.defaultConfig, ...(row?.config ?? {}) }
+      };
       this.cache.set(this.cacheKey(guildId, def.key), state);
       return {
         key: def.key,
@@ -132,6 +141,7 @@ export class ModuleManager {
         description: def.description,
         enabled: state.enabled,
         defaultEnabled: def.defaultEnabled,
+        alwaysActive,
         config: state.config
       };
     });

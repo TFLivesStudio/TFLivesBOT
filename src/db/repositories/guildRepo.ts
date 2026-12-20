@@ -1,9 +1,15 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
 import {
   DEFAULT_MODULE_STATES,
+  DEFAULT_RULES_MARKDOWN,
+  DEFAULT_RULES_TITLE,
   DEFAULT_WHITELIST_DOMAINS,
   type ModuleKey
 } from '../../config/constants';
+import {
+  DEFAULT_BOOST_CARD_CONFIG,
+  DEFAULT_WELCOME_CARD_CONFIG
+} from '../../core/cardRenderer';
 import type { Database } from '../client';
 import {
   automodWhitelist,
@@ -81,8 +87,32 @@ export class GuildRepository {
   ): Promise<GuildSettingsRow> {
     await this.db
       .insert(guildSettings)
-      .values({ guildId, defaultLanguage })
+      .values({
+        guildId,
+        defaultLanguage,
+        rulesTitle: DEFAULT_RULES_TITLE,
+        rulesMarkdown: DEFAULT_RULES_MARKDOWN,
+        welcomeCardConfig: DEFAULT_WELCOME_CARD_CONFIG as unknown as Record<string, unknown>,
+        boostCardConfig: DEFAULT_BOOST_CARD_CONFIG as unknown as Record<string, unknown>
+      })
       .onConflictDoNothing({ target: guildSettings.guildId });
+
+    // Si existía un registro v1 sin reglas cargadas, precargar las reglas oficiales de TFLives
+    const currentSettings = await this.getSettings(guildId);
+    const patch: Partial<Omit<GuildSettingsRow, 'guildId' | 'updatedAt'>> = {};
+    if (!currentSettings.rulesMarkdown || currentSettings.rulesMarkdown.trim().length === 0) {
+      patch.rulesTitle = currentSettings.rulesTitle || DEFAULT_RULES_TITLE;
+      patch.rulesMarkdown = DEFAULT_RULES_MARKDOWN;
+    }
+    if (!currentSettings.welcomeCardConfig) {
+      patch.welcomeCardConfig = DEFAULT_WELCOME_CARD_CONFIG as unknown as Record<string, unknown>;
+    }
+    if (!currentSettings.boostCardConfig) {
+      patch.boostCardConfig = DEFAULT_BOOST_CARD_CONFIG as unknown as Record<string, unknown>;
+    }
+    if (Object.keys(patch).length > 0) {
+      await this.updateSettings(guildId, patch);
+    }
 
     for (const [key, enabled] of Object.entries(DEFAULT_MODULE_STATES) as Array<[ModuleKey, boolean]>) {
       await this.db

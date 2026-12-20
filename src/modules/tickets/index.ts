@@ -5,6 +5,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  EmbedBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
@@ -160,6 +161,48 @@ async function fetchTranscriptMessages(
   return collected.reverse();
 }
 
+export async function publishTicketPanelToChannel(
+  ctx: BotContext,
+  guildId: string,
+  channelId: string
+): Promise<{ ok: boolean; channelId?: string; error?: string }> {
+  const targetChannel = (await ctx.client.channels.fetch(channelId).catch(() => null)) as TextChannel | null;
+  if (!targetChannel || !('send' in targetChannel)) {
+    return { ok: false, error: 'Canal inválido o sin permisos para enviar el panel de tickets.' };
+  }
+
+  const selectMenu = new StringSelectMenuBuilder()
+    .setCustomId('ticket:select:category')
+    .setPlaceholder('Selecciona una categoría para abrir un ticket...')
+    .addOptions(
+      TICKET_CATEGORIES.map((cat) => ({
+        label: cat.labelEs,
+        description: cat.descriptionEs,
+        value: cat.key,
+        emoji: cat.emoji
+      }))
+    );
+
+  const embed = createNoriEmbed('Nori • Centro de Soporte')
+    .setTitle('Soporte de TFLives — Abrir Ticket')
+    .setDescription(
+      [
+        '¡Hola! Soy **Nori** 💙 Selecciona una categoría en el menú inferior para crear tu ticket.',
+        '',
+        TICKET_CATEGORIES.map((c) => `${c.emoji} **${c.labelEs}** — ${c.descriptionEs}`).join('\n'),
+        '',
+        `Puedes tener hasta **${MAX_OPEN_TICKETS_PER_USER} tickets abiertos** simultáneamente. Por favor no abras dos por el mismo problema.`
+      ].join('\n')
+    );
+
+  await targetChannel.send({
+    embeds: [embed],
+    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(selectMenu)]
+  });
+  void guildId;
+  return { ok: true, channelId: targetChannel.id };
+}
+
 const commands = [
   new SlashCommandBuilder()
     .setName('ticket-panel')
@@ -171,6 +214,24 @@ const commands = [
         .addChannelTypes(ChannelType.GuildText)
     )
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .toJSON(),
+  new SlashCommandBuilder()
+    .setName('ticket')
+    .setDescription('Atajos rápidos para gestionar el ticket actual')
+    .addSubcommand((sub) => sub.setName('claim').setDescription('Reclama el ticket actual (staff)'))
+    .addSubcommand((sub) =>
+      sub
+        .setName('add')
+        .setDescription('Añade un usuario externo solo con permisos de este canal')
+        .addUserOption((o) => o.setName('usuario').setDescription('Usuario').setRequired(true))
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('remove')
+        .setDescription('Quita a un usuario externo de este canal')
+        .addUserOption((o) => o.setName('usuario').setDescription('Usuario').setRequired(true))
+    )
+    .addSubcommand((sub) => sub.setName('close').setDescription('Abre el formulario para cerrar este ticket'))
     .toJSON()
 ];
 
@@ -188,67 +249,153 @@ export const ticketsModule: BotModule = {
     // Interacciones despachadas en handleComponent
   },
   async handleCommand(interaction, ctx) {
-    if (interaction.commandName !== 'ticket-panel' || !interaction.guild) return false;
-    const member = interaction.member as GuildMember | null;
-    if (!member || !(await isGuildAdmin(member, ctx))) {
+    if (!interaction.guild) return false;
+    const guildId = interaction.guild.id;
+
+    if (interaction.commandName === 'ticket-panel') {
+      const member = interaction.member as GuildMember | null;
+      if (!member || !(await isGuildAdmin(member, ctx))) {
+        await interaction.reply({
+          content: 'Solo administradores pueden publicar el panel de tickets.',
+          flags: MessageFlags.Ephemeral
+        });
+        return true;
+      }
+
+      if (!(await ctx.modules.isEnabled(guildId, 'tickets'))) {
+        await interaction.reply({
+          content: 'El módulo de tickets está desactivado actualmente.',
+          flags: MessageFlags.Ephemeral
+        });
+        return true;
+      }
+
+      const targetChannel = (interaction.options.getChannel('canal') ?? interaction.channel) as TextChannel | null;
+      if (!targetChannel) {
+        await interaction.reply({ content: 'Canal inválido.', flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      const res = await publishTicketPanelToChannel(ctx, guildId, targetChannel.id);
       await interaction.reply({
-        content: 'Solo administradores pueden publicar el panel de tickets.',
+        content: res.ok
+          ? `Panel de tickets publicado en <#${res.channelId}>.`
+          : `Error: ${res.error}`,
         flags: MessageFlags.Ephemeral
       });
       return true;
     }
 
-    if (!(await ctx.modules.isEnabled(interaction.guild.id, 'tickets'))) {
-      await interaction.reply({
-        content: 'El módulo de tickets está desactivado actualmente.',
-        flags: MessageFlags.Ephemeral
-      });
-      return true;
+    if (interaction.commandName === 'ticket') {
+      const sub = interaction.options.getSubcommand();
+      const member = interaction.member as GuildMember;
+      const isStaff = await isTicketStaff(member, ctx);
+      const [ticketRow] = await ctx.db
+        .select()
+        .from(tickets)
+        .where(eq(tickets.channelId, interaction.channelId))
+        .limit(1);
+
+      if (!ticketRow) {
+        await interaction.reply({
+          content: 'Este comando solo funciona dentro de un canal de ticket activo.',
+          flags: MessageFlags.Ephemeral
+        });
+        return true;
+      }
+
+      const padded = String(ticketRow.ticketNumber).padStart(4, '0');
+      const channel = interaction.channel as TextChannel;
+
+      if (sub === 'claim') {
+        if (!isStaff) {
+          await interaction.reply({ content: 'Solo el staff autorizado puede reclamar tickets.', flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        await ctx.db.update(tickets).set({ claimedBy: interaction.user.id }).where(eq(tickets.id, ticketRow.id));
+        const logEmbed = createNoriEmbed('Tickets Logs • Reclamo')
+          .setTitle(`Ticket #${padded} reclamado`)
+          .addFields(
+            { name: 'Canal', value: `<#${ticketRow.channelId}>`, inline: true },
+            { name: 'Atendido por', value: `${interaction.user.tag} (<@${interaction.user.id}>)`, inline: true }
+          );
+        await ctx.logs.logTicket(guildId, logEmbed);
+        await interaction.reply(`🙋 Este ticket ha sido reclamado por <@${interaction.user.id}>.`);
+        return true;
+      }
+
+      if (sub === 'add') {
+        if (!isStaff) {
+          await interaction.reply({ content: 'Solo el staff puede añadir usuarios.', flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        const target = interaction.options.getUser('usuario', true);
+        await channel.permissionOverwrites.edit(target.id, {
+          ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true
+        });
+        const nextAdded = Array.from(new Set([...(ticketRow.addedUserIds ?? []), target.id]));
+        await ctx.db.update(tickets).set({ addedUserIds: nextAdded }).where(eq(tickets.id, ticketRow.id));
+        const logEmbed = createNoriEmbed('Tickets Logs • Usuario añadido')
+          .setTitle(`Ticket #${padded} — Usuario añadido`)
+          .addFields(
+            { name: 'Canal', value: `<#${channel.id}>`, inline: true },
+            { name: 'Usuario añadido', value: `<@${target.id}>`, inline: true },
+            { name: 'Por', value: `<@${interaction.user.id}>`, inline: true }
+          );
+        await ctx.logs.logTicket(guildId, logEmbed);
+        await interaction.reply(`➕ <@${interaction.user.id}> añadió a <@${target.id}> a este ticket (solo permisos de canal).`);
+        return true;
+      }
+
+      if (sub === 'remove') {
+        if (!isStaff) {
+          await interaction.reply({ content: 'Solo el staff puede quitar usuarios.', flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        const target = interaction.options.getUser('usuario', true);
+        if (target.id === ticketRow.creatorId) {
+          await interaction.reply({ content: 'No puedes quitar al creador del ticket.', flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        await channel.permissionOverwrites.delete(target.id).catch(() => undefined);
+        const nextAdded = (ticketRow.addedUserIds ?? []).filter((id) => id !== target.id);
+        await ctx.db.update(tickets).set({ addedUserIds: nextAdded }).where(eq(tickets.id, ticketRow.id));
+        const logEmbed = createNoriEmbed('Tickets Logs • Usuario quitado')
+          .setTitle(`Ticket #${padded} — Usuario quitado`)
+          .addFields(
+            { name: 'Canal', value: `<#${channel.id}>`, inline: true },
+            { name: 'Usuario quitado', value: `<@${target.id}>`, inline: true },
+            { name: 'Por', value: `<@${interaction.user.id}>`, inline: true }
+          );
+        await ctx.logs.logTicket(guildId, logEmbed);
+        await interaction.reply(`➖ <@${interaction.user.id}> quitó a <@${target.id}> de este ticket.`);
+        return true;
+      }
+
+      if (sub === 'close') {
+        if (!isStaff && interaction.user.id !== ticketRow.creatorId) {
+          await interaction.reply({ content: 'Solo el creador o el staff pueden cerrar este ticket.', flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        const modal = new ModalBuilder()
+          .setCustomId('ticket:close:confirm')
+          .setTitle(`Confirmar cierre — Ticket #${padded}`)
+          .addComponents(
+            new ActionRowBuilder<TextInputBuilder>().addComponents(
+              new TextInputBuilder()
+                .setCustomId('reason')
+                .setLabel('Motivo de cierre')
+                .setPlaceholder('Ej: Consulta resuelta, inactividad, etc.')
+                .setStyle(TextInputStyle.Paragraph)
+                .setRequired(true)
+                .setMaxLength(500)
+            )
+          );
+        await interaction.showModal(modal);
+        return true;
+      }
     }
 
-    const targetChannel = (interaction.options.getChannel('canal') ?? interaction.channel) as TextChannel | null;
-    if (!targetChannel || !('send' in targetChannel)) {
-      await interaction.reply({
-        content: 'Canal inválido para publicar el panel.',
-        flags: MessageFlags.Ephemeral
-      });
-      return true;
-    }
-
-    const selectMenu = new StringSelectMenuBuilder()
-      .setCustomId('ticket:select:category')
-      .setPlaceholder('Selecciona una categoría para abrir un ticket...')
-      .addOptions(
-        TICKET_CATEGORIES.map((cat) => ({
-          label: cat.labelEs,
-          description: cat.descriptionEs,
-          value: cat.key,
-          emoji: cat.emoji
-        }))
-      );
-
-    const embed = createNoriEmbed('Nori • Centro de Soporte')
-      .setTitle('Soporte de TFLives — Abrir Ticket')
-      .setDescription(
-        [
-          '¡Hola! Soy **Nori** 💙 Selecciona una categoría en el menú inferior para crear tu ticket.',
-          '',
-          TICKET_CATEGORIES.map((c) => `${c.emoji} **${c.labelEs}** — ${c.descriptionEs}`).join('\n'),
-          '',
-          `Puedes tener hasta **${MAX_OPEN_TICKETS_PER_USER} tickets abiertos** simultáneamente.`
-        ].join('\n')
-      );
-
-    await targetChannel.send({
-      embeds: [embed],
-      components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(selectMenu)]
-    });
-
-    await interaction.reply({
-      content: `Panel de tickets publicado en <#${targetChannel.id}>.`,
-      flags: MessageFlags.Ephemeral
-    });
-    return true;
+    return false;
   },
 
   async handleComponent(interaction, ctx) {
@@ -499,7 +646,20 @@ export const ticketsModule: BotModule = {
           .set({ claimedBy: interaction.user.id })
           .where(eq(tickets.id, ticketRow.id));
 
-        await interaction.update({ components: [buildOpenTicketButtons(true)] });
+        const existingEmbed = interaction.message.embeds[0];
+        const updatedEmbeds = existingEmbed
+          ? [
+              EmbedBuilder.from(existingEmbed).addFields({
+                name: 'Atendido por',
+                value: `<@${interaction.user.id}>`,
+                inline: true
+              })
+            ]
+          : undefined;
+        await interaction.update({
+          ...(updatedEmbeds ? { embeds: updatedEmbeds } : {}),
+          components: [buildOpenTicketButtons(true)]
+        });
         if ('send' in (interaction.channel ?? {})) {
           await (interaction.channel as TextChannel).send(
             `🙋 Este ticket ha sido reclamado por <@${interaction.user.id}>.`

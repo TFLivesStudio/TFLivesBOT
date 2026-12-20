@@ -3,21 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nori Dashboard — TFLivesBOT</title>
+  <title>Nori v2 Dashboard — TFLivesBOT</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <!-- Vista de inicio de sesión -->
   <div id="login-view" class="login-screen hidden">
     <div class="login-card">
-      <div class="brand-badge">N</div>
+      <div class="brand-orb">N</div>
+      <div class="login-pill">v2.0 • TFLives Official Mascot</div>
       <h1>Nori Dashboard</h1>
       <p class="muted">
-        Panel de administración oficial de <strong>TFLivesBOT</strong>.
+        Centro de control profesional de <strong>TFLivesBOT</strong>.
         Solo el dueño del servidor y usuarios con el rol <strong>Admin</strong> configurado pueden ingresar.
       </p>
       <div id="login-error" class="alert alert-error hidden"></div>
-      <a href="/auth/login" class="btn btn-primary btn-block">Iniciar sesión con Discord</a>
+      <a href="/auth/login" class="btn btn-primary btn-block btn-lg">
+        <span>Iniciar sesión con Discord</span>
+      </a>
       <button id="btn-logout-unauth" class="btn btn-secondary btn-block hidden" type="button">Cerrar sesión</button>
     </div>
   </div>
@@ -26,28 +29,39 @@
   <div id="app-view" class="layout hidden">
     <aside class="sidebar">
       <div class="sidebar-brand">
-        <div class="brand-badge sm">N</div>
+        <div class="brand-orb sm">N</div>
         <div>
-          <div class="brand-name">Nori</div>
+          <div class="brand-name">Nori <span class="ver-badge">v2</span></div>
           <div class="brand-sub" id="guild-name">TFLives</div>
         </div>
       </div>
 
+      <div class="nav-section">General</div>
       <nav class="nav">
-        <button class="nav-item active" data-tab="status">Estado</button>
-        <button class="nav-item" data-tab="modules">Módulos</button>
-        <button class="nav-item" data-tab="settings">Canales y Roles</button>
-        <button class="nav-item" data-tab="automod">Automod y Whitelist</button>
-        <button class="nav-item" data-tab="levels">Niveles y Metas</button>
-        <button class="nav-item" data-tab="boost">Server Boost</button>
-        <button class="nav-item" data-tab="responses">Respuestas de Nori</button>
-        <button class="nav-item" data-tab="contexts">Contexto por Canal</button>
+        <button class="nav-item active" data-tab="status"><span class="nav-ico">📊</span><span>Estado</span></button>
+        <button class="nav-item" data-tab="modules"><span class="nav-ico">🧩</span><span>Módulos</span></button>
+        <button class="nav-item" data-tab="settings"><span class="nav-ico">⚙️</span><span>Canales y Roles</span></button>
+
+        <div class="nav-section">Diseño y Comunidad</div>
+        <button class="nav-item" data-tab="rules"><span class="nav-ico">📜</span><span>Reglas (Manual)</span></button>
+        <button class="nav-item" data-tab="welcome"><span class="nav-ico">🎨</span><span>Bienvenidas</span></button>
+        <button class="nav-item" data-tab="boost"><span class="nav-ico">🚀</span><span>Server Boost</span></button>
+        <button class="nav-item" data-tab="levels"><span class="nav-ico">🏆</span><span>Niveles y Top 10</span></button>
+
+        <div class="nav-section">Soporte y Seguridad</div>
+        <button class="nav-item" data-tab="tickets"><span class="nav-ico">🎫</span><span>Tickets</span></button>
+        <button class="nav-item" data-tab="automod"><span class="nav-ico">🛡️</span><span>Automod y Mod</span></button>
+        <button class="nav-item" data-tab="responses"><span class="nav-ico">💙</span><span>Nori + Simulador</span></button>
+        <button class="nav-item" data-tab="contexts"><span class="nav-ico">📌</span><span>Contexto Canal</span></button>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="user-info">
-          <div id="user-name" class="user-name">Admin</div>
-          <button id="btn-logout" class="link-btn" type="button">Cerrar sesión</button>
+        <div class="user-card">
+          <div class="user-avatar" id="user-avatar-letter">A</div>
+          <div class="user-meta">
+            <div id="user-name" class="user-name">Admin</div>
+            <button id="btn-logout" class="link-btn" type="button">Cerrar sesión</button>
+          </div>
         </div>
       </div>
     </aside>
@@ -56,17 +70,37 @@
       <!-- Tab: Estado -->
       <section class="tab-panel active" id="tab-status">
         <div class="panel-header">
-          <h2>Estado General</h2>
-          <button id="btn-refresh-status" class="btn btn-secondary" type="button">Actualizar</button>
+          <div>
+            <h2>Estado General</h2>
+            <p class="muted">Monitoreo en tiempo real de rendimiento, memoria y comunidad.</p>
+          </div>
+          <button id="btn-refresh-status" class="btn btn-secondary" type="button">↻ Actualizar</button>
         </div>
         <div class="stats-grid" id="status-cards"></div>
+        <div class="hero-strip card">
+          <div>
+            <h3>Nori v2 lista para TFLives 💙</h3>
+            <p class="muted">
+              Optimizada para 256 MB de RAM, motor bilingüe ES/EN con skills dinámicas sin APIs externas,
+              tarjetas PNG personalizadas de bienvenida y boost, panel de reglas manual y
+              dashboard interactivo dentro de las salas Join-to-Create.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <button class="btn btn-primary" type="button" data-jump-tab="welcome">Editar Bienvenida</button>
+            <button class="btn btn-secondary" type="button" data-jump-tab="tickets">Ver Tickets</button>
+            <button class="btn btn-secondary" type="button" data-jump-tab="responses">Probar Nori</button>
+          </div>
+        </div>
       </section>
 
       <!-- Tab: Módulos -->
       <section class="tab-panel" id="tab-modules">
         <div class="panel-header">
-          <h2>Módulos (En vivo)</h2>
-          <p class="muted">Activa o desactiva cualquier módulo al instante sin reiniciar el bot.</p>
+          <div>
+            <h2>Módulos (En vivo)</h2>
+            <p class="muted">Activa o desactiva módulos al instante. Los marcados como <strong>Siempre Activo</strong> están protegidos.</p>
+          </div>
         </div>
         <div class="modules-grid" id="modules-list"></div>
       </section>
@@ -74,8 +108,10 @@
       <!-- Tab: Canales y Roles -->
       <section class="tab-panel" id="tab-settings">
         <div class="panel-header">
-          <h2>Canales y Roles</h2>
-          <p class="muted">Todos los IDs se configuran aquí. Nunca se hardcodea ningún rol ni canal.</p>
+          <div>
+            <h2>Canales, Roles y Join-to-Create</h2>
+            <p class="muted">Todo se configura dinámicamente desde aquí. Nunca se hardcodea ningún ID.</p>
+          </div>
         </div>
         <form id="settings-form" class="card form-grid">
           <label>Rol Admin (Dashboard y Moderación)
@@ -93,8 +129,17 @@
           <label>Categoría para crear Tickets
             <select name="ticketCategoryId" id="sel-ticket-category"></select>
           </label>
-          <label>Canal de Server Boost
+          <label>Canal de Bienvenidas (Imagen Custom)
+            <select name="welcomeChannelId" id="sel-welcome-channel"></select>
+          </label>
+          <label>Canal de Server Boost (Imagen Custom)
             <select name="boostChannelId" id="sel-boost-channel"></select>
+          </label>
+          <label>Canal de Reglas (Publicación Manual)
+            <select name="rulesChannelId" id="sel-rules-channel"></select>
+          </label>
+          <label>Canal de Subida de Nivel (vacío = mismo canal)
+            <select name="levelUpChannelId" id="sel-levelup-channel"></select>
           </label>
           <label>Canal Join-to-Create (voz generadora)
             <select name="jtcChannelId" id="sel-jtc-channel"></select>
@@ -108,89 +153,295 @@
               <option value="en">Inglés (EN)</option>
             </select>
           </label>
+          <label>JTC — Límite de personas por defecto (0 = sin límite)
+            <input type="number" id="jtc-default-limit" min="0" max="99" value="5" />
+          </label>
+          <label>JTC — Plantilla de nombre (<code>{user}</code>)
+            <input type="text" id="jtc-name-template" maxlength="80" value="Sala de {user}" />
+          </label>
+          <label class="checkbox-row full-row">
+            <input type="checkbox" id="chk-levelup-enabled" />
+            <span>Enviar mensaje de felicitación cuando un miembro sube de nivel</span>
+          </label>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary">Guardar configuración</button>
           </div>
         </form>
       </section>
 
-      <!-- Tab: Automod y Whitelist -->
-      <section class="tab-panel" id="tab-automod">
+      <!-- Tab: Reglas Oficiales (Manual) -->
+      <section class="tab-panel" id="tab-rules">
         <div class="panel-header">
-          <h2>Automod y Whitelist de Dominios</h2>
-          <p class="muted">Dominios permitidos aunque el bloqueo de enlaces esté activo (ej. <code>modrinth.com</code>).</p>
+          <div>
+            <h2>Reglas Oficiales (Publicación Manual)</h2>
+            <p class="muted">
+              <span class="pill-locked">SIEMPRE ACTIVO</span>
+              Pega tus reglas en Markdown y revisa la vista previa. <strong>Nunca se envían automáticamente.</strong>
+            </p>
+          </div>
         </div>
-        <div class="card">
-          <form id="whitelist-form" class="inline-form">
-            <input type="text" id="whitelist-input" placeholder="Ej: modrinth.com" required />
-            <button type="submit" class="btn btn-primary">Añadir dominio</button>
-          </form>
-          <div id="whitelist-tags" class="tag-list"></div>
+        <div class="split-grid">
+          <div class="card form-stack">
+            <label>Canal donde publicar
+              <select id="rules-channel-select"></select>
+            </label>
+            <label>Título del Embed
+              <input type="text" id="rules-title-input" maxlength="250" />
+            </label>
+            <label>Contenido en Markdown
+              <textarea id="rules-markdown-input" rows="16" placeholder="## 1. Disposiciones generales..."></textarea>
+            </label>
+            <div class="btn-row">
+              <button id="btn-save-rules" class="btn btn-secondary" type="button">Guardar borrador</button>
+              <button id="btn-publish-rules" class="btn btn-primary" type="button">Publicar Reglas en Discord</button>
+            </div>
+          </div>
+          <div class="card preview-panel">
+            <div class="preview-title">Vista previa del Embed (#509efc)</div>
+            <div class="discord-embed">
+              <div class="de-title" id="rules-preview-title">REGLAS OFICIALES DEL SERVIDOR — TFLIVES</div>
+              <div class="de-desc" id="rules-preview-body"></div>
+              <div class="de-footer">Nori • Reglas Oficiales de TFLives</div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- Tab: Niveles y Metas -->
-      <section class="tab-panel" id="tab-levels">
+      <!-- Tab: Bienvenidas (Editor Visual) -->
+      <section class="tab-panel" id="tab-welcome">
         <div class="panel-header">
-          <h2>Niveles y Roles por Metas</h2>
-          <p class="muted">Ejemplo: Nivel 10, 30, 50. Un usuario en nivel 12 o 18 conserva el rol de nivel 10.</p>
+          <div>
+            <h2>Bienvenidas con Imagen Custom</h2>
+            <p class="muted">
+              <span class="pill-locked">SIEMPRE ACTIVO</span>
+              Arrastra el <strong>avatar</strong>, el <strong>título</strong>, el <strong>nombre</strong> o el <strong>subtítulo</strong> directamente en el lienzo.
+            </p>
+          </div>
         </div>
-        <div class="card">
-          <form id="level-role-form" class="inline-form">
-            <input type="number" id="level-input" min="1" max="500" placeholder="Nivel (ej. 10)" required />
-            <select id="level-role-select" required></select>
-            <button type="submit" class="btn btn-primary">Guardar meta</button>
-          </form>
-          <div id="level-roles-list" class="list-rows"></div>
-        </div>
+        <div id="welcome-editor-mount"></div>
       </section>
 
-      <!-- Tab: Server Boost -->
+      <!-- Tab: Server Boost (Editor Visual) -->
       <section class="tab-panel" id="tab-boost">
         <div class="panel-header">
-          <h2>Mensaje de Agradecimiento por Server Boost</h2>
-          <p class="muted">Variables disponibles: <code>{user}</code>, <code>{username}</code>, <code>{server}</code>, <code>{boostCount}</code>, <code>{boostTier}</code></p>
-        </div>
-        <form id="boost-form" class="card form-stack">
-          <label class="checkbox-row">
-            <input type="checkbox" id="boost-use-embed" />
-            <span>Enviar como embed con color <code>#509efc</code></span>
-          </label>
-          <label>Título del embed
-            <input type="text" id="boost-title" maxlength="250" />
-          </label>
-          <label>Descripción del embed
-            <textarea id="boost-desc" rows="3" maxlength="1800"></textarea>
-          </label>
-          <label>Mensaje de texto plano (si el embed está desactivado)
-            <textarea id="boost-text" rows="2" maxlength="1800"></textarea>
-          </label>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Guardar mensaje de Boost</button>
+          <div>
+            <h2>Server Boost con Imagen Custom</h2>
+            <p class="muted">
+              Personaliza su propio fondo, fuente y posiciones de manera independiente a las bienvenidas.
+            </p>
           </div>
-        </form>
+        </div>
+        <div id="boost-editor-mount"></div>
       </section>
 
-      <!-- Tab: Respuestas de Nori -->
+      <!-- Tab: Tickets -->
+      <section class="tab-panel" id="tab-tickets">
+        <div class="panel-header">
+          <div>
+            <h2>Centro de Tickets</h2>
+            <p class="muted">Publica el panel de 5 categorías en 1 clic y consulta los tickets recientes.</p>
+          </div>
+          <button id="btn-refresh-tickets" class="btn btn-secondary" type="button">↻ Actualizar</button>
+        </div>
+        <div class="card">
+          <div class="inline-form">
+            <select id="ticket-panel-channel"></select>
+            <button id="btn-publish-ticket-panel" class="btn btn-primary" type="button">Publicar Panel de Tickets</button>
+          </div>
+          <div class="row-meta" id="tickets-summary">Cargando tickets...</div>
+        </div>
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Categoría</th>
+                <th>Estado</th>
+                <th>Creador</th>
+                <th>Atendido por</th>
+                <th>Fecha</th>
+              </tr>
+            </thead>
+            <tbody id="tickets-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Tab: Automod y Moderación -->
+      <section class="tab-panel" id="tab-automod">
+        <div class="panel-header">
+          <div>
+            <h2>Automod y Moderación</h2>
+            <p class="muted">Ajusta filtros, palabras prohibidas, whitelist de dominios (ej. <code>modrinth.com</code>) y revisa casos recientes.</p>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <form id="automod-config-form" class="card form-stack">
+            <h3 class="section-sub">Reglas de Automod</h3>
+            <label class="checkbox-row"><input type="checkbox" id="am-invites" /><span>Bloquear invitaciones de Discord</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="am-links" /><span>Bloquear enlaces fuera de whitelist</span></label>
+            <div class="form-grid">
+              <label>Máx. menciones por mensaje
+                <input type="number" id="am-mentions" min="1" max="50" value="5" />
+              </label>
+              <label>Máx. mensajes (spam flood)
+                <input type="number" id="am-spam-max" min="2" max="30" value="5" />
+              </label>
+              <label>Ventana de warns (días)
+                <input type="number" id="mod-warn-window" min="1" max="90" value="7" />
+              </label>
+              <label>Acción ante cuenta comprometida
+                <select id="am-comp-action">
+                  <option value="timeout">Timeout preventivo (6h)</option>
+                  <option value="softban">Softban (limpieza 24h)</option>
+                  <option value="none">Solo borrar y alertar</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Guardar reglas de Automod</button>
+            </div>
+          </form>
+
+          <div class="form-stack">
+            <div class="card">
+              <h3 class="section-sub">Whitelist de Dominios</h3>
+              <form id="whitelist-form" class="inline-form">
+                <input type="text" id="whitelist-input" placeholder="Ej: modrinth.com" required />
+                <button type="submit" class="btn btn-primary">Añadir</button>
+              </form>
+              <div id="whitelist-tags" class="tag-list"></div>
+            </div>
+
+            <div class="card">
+              <h3 class="section-sub">Palabras Prohibidas</h3>
+              <form id="badword-form" class="inline-form">
+                <input type="text" id="badword-input" placeholder="Añadir palabra..." required />
+                <button type="submit" class="btn btn-secondary">Bloquear</button>
+              </form>
+              <div id="badword-tags" class="tag-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card table-wrap">
+          <div class="panel-header" style="margin-bottom:10px">
+            <h3 class="section-sub" style="margin:0">Casos Recientes de Moderación</h3>
+            <button id="btn-refresh-cases" class="btn btn-secondary" type="button">↻ Actualizar</button>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Caso</th>
+                <th>Acción</th>
+                <th>Usuario</th>
+                <th>Motivo</th>
+                <th>Estado</th>
+                <th>Fecha</th>
+              </tr>
+            </thead>
+            <tbody id="cases-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Tab: Niveles, Metas y Top 10 -->
+      <section class="tab-panel" id="tab-levels">
+        <div class="panel-header">
+          <div>
+            <h2>Niveles, Metas y Top 10</h2>
+            <p class="muted">Configura la ganancia de XP, roles por hitos (ej. 10, 30, 50) y mira el Top 10 en vivo.</p>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="form-stack">
+            <form id="levels-config-form" class="card form-stack">
+              <h3 class="section-sub">Ajustes de XP</h3>
+              <div class="form-grid">
+                <label>XP mínima por mensaje
+                  <input type="number" id="lvl-min-xp" min="1" max="200" value="15" />
+                </label>
+                <label>XP máxima por mensaje
+                  <input type="number" id="lvl-max-xp" min="1" max="200" value="25" />
+                </label>
+                <label>Cooldown anti-spam (seg)
+                  <input type="number" id="lvl-cooldown" min="5" max="600" value="60" />
+                </label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Guardar XP</button>
+              </div>
+            </form>
+
+            <div class="card">
+              <h3 class="section-sub">Roles por Metas de Nivel</h3>
+              <form id="level-role-form" class="inline-form">
+                <input type="number" id="level-input" min="1" max="500" placeholder="Nivel (ej. 10)" required />
+                <select id="level-role-select" required></select>
+                <button type="submit" class="btn btn-primary">Guardar meta</button>
+              </form>
+              <div id="level-roles-list" class="list-rows"></div>
+            </div>
+          </div>
+
+          <div class="card table-wrap">
+            <div class="panel-header" style="margin-bottom:10px">
+              <h3 class="section-sub" style="margin:0">Top 10 en Vivo</h3>
+              <button id="btn-refresh-top" class="btn btn-secondary" type="button">↻ Actualizar</button>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Usuario</th>
+                  <th>Nivel</th>
+                  <th>XP Total</th>
+                </tr>
+              </thead>
+              <tbody id="top10-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Respuestas de Nori + Simulador -->
       <section class="tab-panel" id="tab-responses">
         <div class="panel-header">
-          <h2>Respuestas Modulares de Nori</h2>
-          <p class="muted">Nori responde en ES o EN automáticamente usando estas plantillas (sin depender de APIs externas).</p>
+          <div>
+            <h2>Nori — Respuestas y Simulador en Vivo</h2>
+            <p class="muted">Más de <strong>50 temas y habilidades offline</strong> (mates, dados, moneda, reglas, hora, stats) + tus respuestas personalizadas.</p>
+          </div>
         </div>
+
+        <div class="card sim-card">
+          <h3 class="section-sub">💬 Simulador de Nori (Prueba en vivo)</h3>
+          <form id="nori-sim-form" class="inline-form">
+            <input type="text" id="sim-input" placeholder="Ej: hola nori, ¿cuántos somos? / tira 2d6 / 15 * 4 + 2 / what are the rules?" required />
+            <select id="sim-channel" style="max-width:220px"></select>
+            <button type="submit" class="btn btn-primary">Probar</button>
+          </form>
+          <div id="sim-output" class="sim-output hidden"></div>
+        </div>
+
         <form id="response-form" class="card form-stack">
+          <h3 class="section-sub">Añadir Respuesta Personalizada (máxima prioridad)</h3>
           <div class="form-grid">
             <label>Categoría
               <select id="resp-category">
                 <option value="general">general</option>
+                <option value="rules">rules</option>
                 <option value="reports">reports</option>
                 <option value="bugs">bugs</option>
                 <option value="payments">payments</option>
                 <option value="partnerships">partnerships</option>
                 <option value="levels">levels</option>
+                <option value="fun">fun</option>
               </select>
             </label>
             <label>Prioridad (0–100)
-              <input type="number" id="resp-priority" min="0" max="100" value="15" />
+              <input type="number" id="resp-priority" min="0" max="100" value="30" />
             </label>
           </div>
           <label>Palabras clave separadas por comas
@@ -206,14 +457,19 @@
             <button type="submit" class="btn btn-primary">Añadir respuesta</button>
           </div>
         </form>
+        <div class="card">
+          <input type="text" id="resp-search" placeholder="Buscar respuestas por palabra clave o texto..." />
+        </div>
         <div id="responses-list" class="list-rows"></div>
       </section>
 
       <!-- Tab: Contexto por Canal -->
       <section class="tab-panel" id="tab-contexts">
         <div class="panel-header">
-          <h2>Contexto y Reglas por ID de Canal</h2>
-          <p class="muted">Explícale a Nori de qué trata cada canal o foro para que adapte sus respuestas.</p>
+          <div>
+            <h2>Contexto y Reglas por ID de Canal</h2>
+            <p class="muted">Explícale a Nori de qué trata cada canal o foro para que adapte sus respuestas.</p>
+          </div>
         </div>
         <form id="context-form" class="card form-stack">
           <div class="form-grid">
@@ -241,6 +497,17 @@
         <div id="contexts-list" class="list-rows"></div>
       </section>
     </main>
+  </div>
+
+  <!-- Modal para vista previa PNG real del servidor -->
+  <div id="preview-modal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="panel-header" style="margin-bottom:12px">
+        <h3 style="margin:0">Vista previa PNG exacta del servidor</h3>
+        <button id="btn-close-preview" class="btn btn-secondary" type="button">Cerrar</button>
+      </div>
+      <img id="preview-modal-img" class="modal-preview-img" alt="Vista previa PNG" />
+    </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>

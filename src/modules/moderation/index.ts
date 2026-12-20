@@ -219,13 +219,26 @@ const commands = [
         .setRequired(true)
     )
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .toJSON(),
+  new SlashCommandBuilder()
+    .setName('clearwarns')
+    .setDescription('Desactiva todas las advertencias activas de un usuario (razón obligatoria)')
+    .addUserOption((o) => o.setName('usuario').setDescription('Usuario').setRequired(true))
+    .addStringOption((o) => o.setName('razon').setDescription('Motivo obligatorio').setRequired(true))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .toJSON(),
+  new SlashCommandBuilder()
+    .setName('case')
+    .setDescription('Muestra los detalles de un caso de moderación por su número')
+    .addIntegerOption((o) => o.setName('numero').setDescription('Número de caso').setMinValue(1).setRequired(true))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
     .toJSON()
 ];
 
 export const moderationModule: BotModule = {
   key: 'moderation',
   name: 'Moderación',
-  description: 'Warn, timeout y purge con razón obligatoria y escalado automático. Kick/ban/softban restringidos exclusivamente a cuentas comprometidas.',
+  description: 'Warn, timeout, purge, clearwarns y case con razón obligatoria y escalado automático. Kick/ban/softban restringidos exclusivamente a cuentas comprometidas.',
   defaultEnabled: true,
   defaultConfig: {
     warnWindowDays: 7,
@@ -237,7 +250,7 @@ export const moderationModule: BotModule = {
   },
   async handleCommand(interaction, ctx) {
     const cmd = interaction.commandName;
-    if (!['warn', 'warnings', 'timeout', 'purge', 'kick', 'ban', 'softban'].includes(cmd)) {
+    if (!['warn', 'warnings', 'timeout', 'purge', 'kick', 'ban', 'softban', 'clearwarns', 'case'].includes(cmd)) {
       return false;
     }
     if (!interaction.guild) return true;
@@ -286,6 +299,63 @@ export const moderationModule: BotModule = {
                     )}:R>)`
                 )
                 .join('\n')
+        );
+      await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+      return true;
+    }
+
+    if (cmd === 'clearwarns') {
+      const target = interaction.options.getUser('usuario', true);
+      const reason = interaction.options.getString('razon', true).trim();
+      const cleared = await ctx.db
+        .update(moderationCases)
+        .set({ active: false })
+        .where(
+          and(
+            eq(moderationCases.guildId, guildId),
+            eq(moderationCases.targetUserId, target.id),
+            eq(moderationCases.active, true),
+            sql`${moderationCases.action} IN ('warn', 'automod')`
+          )
+        )
+        .returning({ id: moderationCases.id });
+
+      const embed = createNoriEmbed('Moderación • Clearwarns')
+        .setTitle('Advertencias limpiadas')
+        .addFields(
+          { name: 'Usuario', value: `${target.tag} (<@${target.id}>)`, inline: true },
+          { name: 'Moderador', value: `<@${interaction.user.id}>`, inline: true },
+          { name: 'Warns desactivados', value: String(cleared.length), inline: true },
+          { name: 'Motivo', value: reason }
+        );
+      await ctx.logs.logGeneral(guildId, embed);
+      await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+      return true;
+    }
+
+    if (cmd === 'case') {
+      const num = interaction.options.getInteger('numero', true);
+      const [row] = await ctx.db
+        .select()
+        .from(moderationCases)
+        .where(and(eq(moderationCases.guildId, guildId), eq(moderationCases.caseNumber, num)))
+        .limit(1);
+      if (!row) {
+        await interaction.reply({
+          content: `No existe ningún caso con el número **#${num}**.`,
+          flags: MessageFlags.Ephemeral
+        });
+        return true;
+      }
+      const embed = createNoriEmbed(`Moderación • Caso #${row.caseNumber}`)
+        .setTitle(`Caso #${row.caseNumber} — ${row.action.toUpperCase()}`)
+        .addFields(
+          { name: 'Usuario objetivo', value: `<@${row.targetUserId}> (\`${row.targetUserId}\`)`, inline: true },
+          { name: 'Moderador', value: `<@${row.moderatorId}>`, inline: true },
+          { name: 'Estado', value: row.active ? 'Activo' : 'Inactivo / limpiado', inline: true },
+          { name: 'Cuenta comprometida', value: row.compromisedAccount ? 'Sí' : 'No', inline: true },
+          { name: 'Fecha', value: `<t:${Math.floor(row.createdAt.getTime() / 1000)}:F>`, inline: true },
+          { name: 'Motivo', value: row.reason }
         );
       await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
       return true;

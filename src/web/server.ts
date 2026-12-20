@@ -10,7 +10,7 @@ import { registerAuthRoutes } from './auth';
 export function createWebApp(ctx: BotContext): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '512kb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   // Endpoint público para keep-alive y monitoreo (Bot-Hosting, Railway, Docker HEALTHCHECK)
   app.get('/health', (_req, res) => {

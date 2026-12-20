@@ -17,7 +17,16 @@ export const guildSettings = pgTable('guild_settings', {
   ticketRoleId: text('ticket_role_id'),
   generalLogChannelId: text('general_log_channel_id'),
   ticketLogChannelId: text('ticket_log_channel_id'),
+  welcomeChannelId: text('welcome_channel_id'),
+  welcomeMessageText: text('welcome_message_text').default('¡Bienvenido/a {user} a **{server}**! Ahora somos **{memberCount}** miembros. 💙'),
   boostChannelId: text('boost_channel_id'),
+  rulesChannelId: text('rules_channel_id'),
+  rulesTitle: text('rules_title').default('REGLAS OFICIALES DEL SERVIDOR — TFLIVES'),
+  rulesMarkdown: text('rules_markdown').default(''),
+  welcomeCardConfig: jsonb('welcome_card_config').$type<Record<string, unknown> | null>(),
+  boostCardConfig: jsonb('boost_card_config').$type<Record<string, unknown> | null>(),
+  levelUpChannelId: text('level_up_channel_id'),
+  levelUpMessagesEnabled: boolean('level_up_messages_enabled').notNull().default(true),
   ticketCategoryId: text('ticket_category_id'),
   jtcChannelId: text('jtc_channel_id'),
   jtcCategoryId: text('jtc_category_id'),
@@ -154,6 +163,7 @@ export const tempVoiceChannels = pgTable('temp_voice_channels', {
   channelId: text('channel_id').primaryKey(),
   guildId: text('guild_id').notNull(),
   ownerId: text('owner_id').notNull(),
+  controlMessageId: text('control_message_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 });
 

@@ -69,6 +69,12 @@ export const assistantModule: BotModule = {
         defaultLang: (settings.defaultLanguage === 'en' ? 'en' : 'es'),
         responses,
         channelContext: context,
+        guildStats: {
+          guildName: message.guild.name,
+          memberCount: message.guild.memberCount,
+          boostCount: message.guild.premiumSubscriptionCount ?? 0,
+          boostTier: message.guild.premiumTier ?? 0
+        },
         aiProvider: aiProviderInstance ?? undefined
       });
 
@@ -109,6 +115,12 @@ export const assistantModule: BotModule = {
       defaultLang: settings.defaultLanguage === 'en' ? 'en' : 'es',
       responses,
       channelContext: context,
+      guildStats: {
+        guildName: interaction.guild.name,
+        memberCount: interaction.guild.memberCount,
+        boostCount: interaction.guild.premiumSubscriptionCount ?? 0,
+        boostTier: interaction.guild.premiumTier ?? 0
+      },
       aiProvider: aiProviderInstance ?? undefined
     });
 

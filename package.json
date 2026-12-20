@@ -1,6 +1,6 @@
 {
   "name": "tflives-nori-bot",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Nori (TFLivesBOT) - Bot modular de Discord bilingüe (ES/EN) con sistema avanzado de tickets, automod, niveles y dashboard integrado",
   "main": "dist/index.js",
   "engines": {
@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@discordjs/voice": "^0.17.0",
+    "@napi-rs/canvas": "^1.2.1",
     "discord.js": "^14.16.3",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.36.0",

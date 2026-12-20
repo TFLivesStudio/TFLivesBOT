@@ -1,9 +1,27 @@
 import type { Express } from 'express';
+import { asc, desc, eq } from 'drizzle-orm';
 import { ChannelType } from 'discord.js';
 import { z } from 'zod';
-import { BOT_VERSION, type ModuleKey } from '../config/constants';
+import { BOT_VERSION, DEFAULT_RULES_MARKDOWN, DEFAULT_RULES_TITLE, type ModuleKey } from '../config/constants';
+import {
+  CARD_FONT_OPTIONS,
+  CARD_LAYOUT_PRESETS,
+  CARD_PRESETS,
+  DEFAULT_BOOST_CARD_CONFIG,
+  DEFAULT_WELCOME_CARD_CONFIG,
+  mergeCardConfig,
+  renderCustomCardPng,
+  type ImageCardConfig
+} from '../core/cardRenderer';
 import type { BotContext } from '../core/context';
+import { moderationCases, tickets, userLevels } from '../db/schema';
+import { generateNoriReply } from '../modules/assistant/engine';
 import { normalizeDomain } from '../modules/automod/engine';
+import { sendBoostCard } from '../modules/boost';
+import { sortLeaderboardTop10 } from '../modules/levels/calculator';
+import { publishRulesToChannel } from '../modules/rules';
+import { publishTicketPanelToChannel } from '../modules/tickets';
+import { sendWelcomeCard } from '../modules/welcome';
 import {
   createRequireGuildAdmin,
   getSessionUser,
@@ -23,12 +41,51 @@ const nullableSnowflake = z
   .optional()
   .or(z.literal('').transform(() => null));
 
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
+
+const cardTextSchema = z.object({
+  text: z.string().max(240),
+  x: z.coerce.number().min(0).max(1400),
+  y: z.coerce.number().min(0).max(700),
+  fontSize: z.coerce.number().min(10).max(96),
+  color: hexColor,
+  align: z.enum(['left', 'center', 'right']),
+  bold: z.boolean()
+});
+
+const cardConfigSchema = z.object({
+  width: z.coerce.number().min(400).max(1400).default(900),
+  height: z.coerce.number().min(200).max(700).default(340),
+  backgroundPreset: z.enum(['tflives-blue', 'midnight', 'aurora', 'cyber-navy', 'obsidian']),
+  backgroundUrl: z.string().max(850_000).default(''),
+  overlayOpacity: z.coerce.number().min(0).max(0.85),
+  borderColor: hexColor,
+  fontFamily: z.string().min(1).max(60),
+  avatar: z.object({
+    x: z.coerce.number().min(0).max(1400),
+    y: z.coerce.number().min(0).max(700),
+    size: z.coerce.number().min(40).max(360),
+    borderColor: hexColor,
+    borderWidth: z.coerce.number().min(0).max(24)
+  }),
+  title: cardTextSchema,
+  username: cardTextSchema,
+  subtitle: cardTextSchema
+});
+
 const settingsSchema = z.object({
   adminRoleId: nullableSnowflake,
   ticketRoleId: nullableSnowflake,
   generalLogChannelId: nullableSnowflake,
   ticketLogChannelId: nullableSnowflake,
+  welcomeChannelId: nullableSnowflake,
+  welcomeMessageText: z.string().max(1800).optional(),
   boostChannelId: nullableSnowflake,
+  rulesChannelId: nullableSnowflake,
+  rulesTitle: z.string().max(250).optional(),
+  rulesMarkdown: z.string().max(15000).optional(),
+  levelUpChannelId: nullableSnowflake,
+  levelUpMessagesEnabled: z.boolean().optional(),
   ticketCategoryId: nullableSnowflake,
   jtcChannelId: nullableSnowflake,
   jtcCategoryId: nullableSnowflake,
@@ -68,6 +125,12 @@ const channelContextSchema = z.object({
   description: z.string().max(1200).default(''),
   customRules: z.string().max(1200).default(''),
   allowAutoReply: z.boolean().default(true)
+});
+
+const rulesPublishSchema = z.object({
+  channelId: nullableSnowflake,
+  title: z.string().max(250).optional(),
+  markdown: z.string().max(15000).optional()
 });
 
 export function registerApiRoutes(app: Express, ctx: BotContext): void {
@@ -159,7 +222,7 @@ export function registerApiRoutes(app: Express, ctx: BotContext): void {
   });
 
   app.patch('/api/modules/:key', requireAdmin, async (req, res) => {
-    const key = req.params.key as ModuleKey;
+    const key = asParam(req.params.key) as ModuleKey;
     if (!ctx.modules.getDefinition(key)) {
       res.status(404).json({ error: 'Módulo no encontrado.' });
       return;
@@ -167,6 +230,12 @@ export function registerApiRoutes(app: Express, ctx: BotContext): void {
     const parsed = modulePatchSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+      return;
+    }
+    if (parsed.data.enabled === false && ctx.modules.isAlwaysActive(key)) {
+      res.status(400).json({
+        error: `El módulo "${key}" siempre debe permanecer activo y no puede desactivarse.`
+      });
       return;
     }
     if (parsed.data.enabled !== undefined) {
@@ -181,7 +250,13 @@ export function registerApiRoutes(app: Express, ctx: BotContext): void {
 
   app.get('/api/settings', requireAdmin, async (_req, res) => {
     const settings = await ctx.guildRepo.getSettings(guildId);
-    res.json({ settings });
+    res.json({
+      settings: {
+        ...settings,
+        rulesTitle: settings.rulesTitle || DEFAULT_RULES_TITLE,
+        rulesMarkdown: settings.rulesMarkdown || DEFAULT_RULES_MARKDOWN
+      }
+    });
   });
 
   app.put('/api/settings', requireAdmin, async (req, res) => {
@@ -192,6 +267,128 @@ export function registerApiRoutes(app: Express, ctx: BotContext): void {
     }
     const updated = await ctx.guildRepo.updateSettings(guildId, parsed.data);
     res.json({ settings: updated });
+  });
+
+  // --- Módulo de Reglas (solo publicación manual) ---
+  app.post('/api/rules/publish', requireAdmin, async (req, res) => {
+    const parsed = rulesPublishSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Datos inválidos para publicar reglas.' });
+      return;
+    }
+    const patch: Record<string, unknown> = {};
+    if (parsed.data.channelId !== undefined) patch.rulesChannelId = parsed.data.channelId;
+    if (parsed.data.title !== undefined) patch.rulesTitle = parsed.data.title;
+    if (parsed.data.markdown !== undefined) patch.rulesMarkdown = parsed.data.markdown;
+    if (Object.keys(patch).length > 0) {
+      await ctx.guildRepo.updateSettings(guildId, patch);
+    }
+
+    const result = await publishRulesToChannel(ctx, guildId, parsed.data.channelId);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  // --- Tarjetas de imagen custom (Bienvenidas y Server Boost) ---
+  app.get('/api/cards/:kind', requireAdmin, async (req, res) => {
+    const kind = asParam(req.params.kind);
+    if (kind !== 'welcome' && kind !== 'boost') {
+      res.status(400).json({ error: 'Tipo de tarjeta inválido (usa welcome o boost).' });
+      return;
+    }
+    const settings = await ctx.guildRepo.getSettings(guildId);
+    const defaults = kind === 'welcome' ? DEFAULT_WELCOME_CARD_CONFIG : DEFAULT_BOOST_CARD_CONFIG;
+    const raw = (kind === 'welcome' ? settings.welcomeCardConfig : settings.boostCardConfig) as
+      | Partial<ImageCardConfig>
+      | null;
+    res.json({
+      kind,
+      config: mergeCardConfig(defaults, raw),
+      fonts: CARD_FONT_OPTIONS,
+      presets: CARD_PRESETS,
+      layouts: CARD_LAYOUT_PRESETS
+    });
+  });
+
+  app.put('/api/cards/:kind', requireAdmin, async (req, res) => {
+    const kind = asParam(req.params.kind);
+    if (kind !== 'welcome' && kind !== 'boost') {
+      res.status(400).json({ error: 'Tipo de tarjeta inválido.' });
+      return;
+    }
+    const parsed = cardConfigSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Configuración de tarjeta inválida', details: parsed.error.flatten() });
+      return;
+    }
+    const defaults = kind === 'welcome' ? DEFAULT_WELCOME_CARD_CONFIG : DEFAULT_BOOST_CARD_CONFIG;
+    const merged = mergeCardConfig(defaults, parsed.data);
+    await ctx.guildRepo.updateSettings(
+      guildId,
+      kind === 'welcome'
+        ? { welcomeCardConfig: merged as unknown as Record<string, unknown> }
+        : { boostCardConfig: merged as unknown as Record<string, unknown> }
+    );
+    res.json({ ok: true, config: merged });
+  });
+
+  app.post('/api/cards/:kind/preview', requireAdmin, async (req, res) => {
+    const kind = asParam(req.params.kind);
+    if (kind !== 'welcome' && kind !== 'boost') {
+      res.status(400).json({ error: 'Tipo de tarjeta inválido.' });
+      return;
+    }
+    const defaults = kind === 'welcome' ? DEFAULT_WELCOME_CARD_CONFIG : DEFAULT_BOOST_CARD_CONFIG;
+    const parsed = cardConfigSchema.partial().safeParse(req.body ?? {});
+    const merged = mergeCardConfig(defaults, parsed.success ? (parsed.data as Partial<ImageCardConfig>) : null);
+    const guild = ctx.client.guilds.cache.get(guildId);
+    const sessionUser = (req as typeof req & { sessionUser?: SessionUser }).sessionUser;
+
+    const png = await renderCustomCardPng(merged, {
+      user: sessionUser?.globalName || sessionUser?.username || 'Nori',
+      username: sessionUser?.username || 'usuario_ejemplo',
+      displayName: sessionUser?.globalName || sessionUser?.username || 'Usuario Ejemplo',
+      server: guild?.name || 'TFLives',
+      memberCount: guild?.memberCount || 128,
+      boostCount: guild?.premiumSubscriptionCount || 14,
+      boostTier: guild?.premiumTier || 3,
+      avatarUrl:
+        sessionUser?.id && sessionUser?.avatar
+          ? `https://cdn.discordapp.com/avatars/${sessionUser.id}/${sessionUser.avatar}.png?size=256`
+          : null
+    });
+
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(png);
+  });
+
+  app.post('/api/cards/:kind/test', requireAdmin, async (req, res) => {
+    const kind = asParam(req.params.kind);
+    if (kind !== 'welcome' && kind !== 'boost') {
+      res.status(400).json({ error: 'Tipo de tarjeta inválido.' });
+      return;
+    }
+    const guild = ctx.client.guilds.cache.get(guildId);
+    const sessionUser = (req as typeof req & { sessionUser?: SessionUser }).sessionUser;
+    if (!guild || !sessionUser) {
+      res.status(400).json({ error: 'El bot aún no tiene el servidor en caché.' });
+      return;
+    }
+    const member = await guild.members.fetch(sessionUser.id).catch(() => null);
+    if (!member) {
+      res.status(404).json({ error: 'No encontré tu usuario dentro del servidor.' });
+      return;
+    }
+    const result = kind === 'welcome' ? await sendWelcomeCard(ctx, member) : await sendBoostCard(ctx, member);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, channelId: result.channelId });
   });
 
   app.get('/api/automod/whitelist', requireAdmin, async (_req, res) => {
@@ -318,5 +515,109 @@ export function registerApiRoutes(app: Express, ctx: BotContext): void {
     const channelId = asParam(req.params.channelId).trim();
     await ctx.guildRepo.deleteChannelContext(guildId, channelId);
     res.json({ ok: true });
+  });
+
+  // --- Tickets overview & 1-click panel publish ---
+  app.get('/api/tickets', requireAdmin, async (_req, res) => {
+    const rows = await ctx.db
+      .select()
+      .from(tickets)
+      .where(eq(tickets.guildId, guildId))
+      .orderBy(desc(tickets.createdAt))
+      .limit(30);
+    const openCount = rows.filter((r) => r.status === 'open').length;
+    res.json({ tickets: rows, openCount });
+  });
+
+  app.post('/api/tickets/panel', requireAdmin, async (req, res) => {
+    const schema = z.object({ channelId: z.string().trim().regex(/^\d{15,22}$/) });
+    const parsed = schema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Selecciona un canal de texto válido.' });
+      return;
+    }
+    const result = await publishTicketPanelToChannel(ctx, guildId, parsed.data.channelId);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, channelId: result.channelId });
+  });
+
+  // --- Moderation recent cases ---
+  app.get('/api/moderation/cases', requireAdmin, async (_req, res) => {
+    const rows = await ctx.db
+      .select()
+      .from(moderationCases)
+      .where(eq(moderationCases.guildId, guildId))
+      .orderBy(desc(moderationCases.createdAt))
+      .limit(25);
+    res.json({ cases: rows });
+  });
+
+  // --- Live Top 10 Leaderboard ---
+  app.get('/api/levels/leaderboard', requireAdmin, async (_req, res) => {
+    const rows = await ctx.db
+      .select({
+        userId: userLevels.userId,
+        xp: userLevels.xp,
+        level: userLevels.level,
+        reachedXpAt: userLevels.reachedXpAt
+      })
+      .from(userLevels)
+      .where(eq(userLevels.guildId, guildId))
+      .orderBy(desc(userLevels.xp), asc(userLevels.reachedXpAt), asc(userLevels.userId))
+      .limit(10);
+
+    const guild = ctx.client.guilds.cache.get(guildId);
+    const ranked = sortLeaderboardTop10(rows).map((entry) => {
+      const member = guild?.members.cache.get(entry.userId);
+      const user = ctx.client.users.cache.get(entry.userId);
+      return {
+        ...entry,
+        username: member?.displayName || user?.username || entry.userId
+      };
+    });
+    res.json({ leaderboard: ranked });
+  });
+
+  // --- Live Nori Simulator ---
+  app.post('/api/nori/simulate', requireAdmin, async (req, res) => {
+    const schema = z.object({
+      text: z.string().min(1).max(1000),
+      channelId: z.string().optional().default('simulator')
+    });
+    const parsed = schema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Escribe un mensaje para probar con Nori.' });
+      return;
+    }
+
+    const guild = ctx.client.guilds.cache.get(guildId);
+    const [responses, context, settings] = await Promise.all([
+      ctx.guildRepo.listNoriResponses(guildId, true),
+      parsed.data.channelId && parsed.data.channelId !== 'simulator'
+        ? ctx.guildRepo.getChannelContext(guildId, parsed.data.channelId)
+        : Promise.resolve(null),
+      ctx.guildRepo.getSettings(guildId)
+    ]);
+
+    const result = await generateNoriReply({
+      text: parsed.data.text,
+      channelId: parsed.data.channelId || 'simulator',
+      defaultLang: settings.defaultLanguage === 'en' ? 'en' : 'es',
+      responses,
+      channelContext: context,
+      guildStats: guild
+        ? {
+            guildName: guild.name,
+            memberCount: guild.memberCount,
+            boostCount: guild.premiumSubscriptionCount ?? 0,
+            boostTier: guild.premiumTier ?? 0
+          }
+        : undefined
+    });
+
+    res.json(result);
   });
 }

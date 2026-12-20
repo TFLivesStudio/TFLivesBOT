@@ -48,6 +48,10 @@ export const logsModule: BotModule = {
       const cfg = await modules.getConfig<{ logMessageDeletes: boolean }>(msg.guild.id, 'logs');
       if (!cfg.logMessageDeletes) return;
 
+      const attachmentsList = [...msg.attachments.values()]
+        .map((a) => `• [${a.name}](${a.url})`)
+        .join('\n');
+
       const embed = createNoriEmbed('Logs • Mensaje borrado')
         .setTitle('Mensaje eliminado')
         .addFields(
@@ -55,7 +59,61 @@ export const logsModule: BotModule = {
           { name: 'Canal', value: `<#${msg.channelId}>`, inline: true },
           { name: 'Contenido', value: truncate(msg.content) }
         );
+      if (attachmentsList) {
+        embed.addFields({ name: 'Adjuntos', value: truncate(attachmentsList) });
+      }
       await logs.logGeneral(msg.guild.id, embed);
+    });
+
+    client.on(Events.MessageBulkDelete, async (messages, channel) => {
+      if (!('guild' in channel) || !channel.guild) return;
+      if (!(await modules.isEnabled(channel.guild.id, 'logs'))) return;
+      const cfg = await modules.getConfig<{ logMessageDeletes: boolean }>(channel.guild.id, 'logs');
+      if (!cfg.logMessageDeletes) return;
+
+      const embed = createNoriEmbed('Logs • Borrado masivo')
+        .setTitle('Mensajes eliminados en bloque')
+        .addFields(
+          { name: 'Canal', value: `<#${channel.id}>`, inline: true },
+          { name: 'Cantidad', value: `${messages.size}`, inline: true }
+        );
+      await logs.logGeneral(channel.guild.id, embed);
+    });
+
+    client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
+      if (!(await modules.isEnabled(newMember.guild.id, 'logs'))) return;
+      const cfg = await modules.getConfig<{ logMemberEvents: boolean; logRoleEvents: boolean }>(
+        newMember.guild.id,
+        'logs'
+      );
+
+      if (cfg.logMemberEvents && oldMember.nickname !== newMember.nickname) {
+        const embed = createNoriEmbed('Logs • Apodo')
+          .setTitle('Cambio de apodo')
+          .addFields(
+            { name: 'Usuario', value: `${newMember.user.tag} (<@${newMember.id}>)`, inline: true },
+            { name: 'Antes', value: oldMember.nickname || '*(sin apodo)*', inline: true },
+            { name: 'Después', value: newMember.nickname || '*(sin apodo)*', inline: true }
+          );
+        await logs.logGeneral(newMember.guild.id, embed);
+      }
+
+      if (cfg.logRoleEvents) {
+        const added = newMember.roles.cache.filter((r) => !oldMember.roles.cache.has(r.id));
+        const removed = oldMember.roles.cache.filter((r) => !newMember.roles.cache.has(r.id));
+        if (added.size > 0 || removed.size > 0) {
+          const embed = createNoriEmbed('Logs • Roles de miembro')
+            .setTitle('Actualización de roles')
+            .addFields({ name: 'Usuario', value: `${newMember.user.tag} (<@${newMember.id}>)` });
+          if (added.size > 0) {
+            embed.addFields({ name: 'Añadidos', value: added.map((r) => `<@&${r.id}>`).join(', ') });
+          }
+          if (removed.size > 0) {
+            embed.addFields({ name: 'Quitados', value: removed.map((r) => `<@&${r.id}>`).join(', ') });
+          }
+          await logs.logGeneral(newMember.guild.id, embed);
+        }
+      }
     });
 
     client.on(Events.GuildMemberAdd, async (member) => {

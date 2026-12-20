@@ -99,13 +99,33 @@ export const levelsModule: BotModule = {
       if (newLevel > oldLevel) {
         const milestones = await ctx.guildRepo.listLevelRoleRewards(guildId);
         const eligible = getEligibleMilestoneRole(newLevel, milestones);
+        let unlockedRoleLine = '';
         if (eligible && !message.member.roles.cache.has(eligible.roleId)) {
           await message.member.roles.add(eligible.roleId, `Meta de nivel ${eligible.level} alcanzada`).catch(() => undefined);
+          unlockedRoleLine = `\n🏅 ¡Desbloqueaste el rango <@&${eligible.roleId}> (hito Nv. ${eligible.level})!`;
           // Quitar roles de hitos inferiores si existen para mantener el rango actual limpio
           for (const m of milestones) {
             if (m.roleId !== eligible.roleId && message.member.roles.cache.has(m.roleId)) {
               await message.member.roles.remove(m.roleId, 'Actualización de rango por meta de nivel').catch(() => undefined);
             }
+          }
+        }
+
+        const settings = await ctx.guildRepo.getSettings(guildId);
+        if (settings.levelUpMessagesEnabled) {
+          const targetChannel = settings.levelUpChannelId
+            ? await ctx.client.channels.fetch(settings.levelUpChannelId).catch(() => null)
+            : message.channel;
+          if (targetChannel && 'send' in targetChannel) {
+            const lvlEmbed = createNoriEmbed('Nori • ¡Nuevo Nivel!')
+              .setTitle('¡Subiste de nivel! ✨')
+              .setDescription(
+                `¡Felicidades <@${message.author.id}>! Ya eres **Nivel ${newLevel}** (${newXp.toLocaleString('es-ES')} XP).${unlockedRoleLine}`
+              )
+              .setThumbnail(message.author.displayAvatarURL());
+            await (targetChannel as { send: (opts: unknown) => Promise<unknown> })
+              .send({ embeds: [lvlEmbed] })
+              .catch(() => undefined);
           }
         }
       }
@@ -133,9 +153,25 @@ export const levelsModule: BotModule = {
         .where(and(eq(userLevels.guildId, guildId), eq(userLevels.userId, targetUser.id)))
         .limit(1);
 
+      const allRows = await ctx.db
+        .select({
+          userId: userLevels.userId,
+          xp: userLevels.xp,
+          reachedXpAt: userLevels.reachedXpAt
+        })
+        .from(userLevels)
+        .where(eq(userLevels.guildId, guildId))
+        .orderBy(desc(userLevels.xp), asc(userLevels.reachedXpAt), asc(userLevels.userId));
+
+      const rankIdx = allRows.findIndex((r) => r.userId === targetUser.id);
+      const rankDisplay = rankIdx >= 0 ? `#${rankIdx + 1} de ${allRows.length}` : 'Sin clasificar';
+
       const progress = getLevelProgress(row?.xp ?? 0);
       const milestones = await ctx.guildRepo.listLevelRoleRewards(guildId);
       const currentMilestone = getEligibleMilestoneRole(progress.level, milestones);
+      const nextMilestone = [...milestones]
+        .filter((m) => m.level > progress.level)
+        .sort((a, b) => a.level - b.level)[0];
       const bar = renderProgressBar(progress.progressRatio, 12);
       const pct = Math.round(progress.progressRatio * 100);
 
@@ -143,11 +179,17 @@ export const levelsModule: BotModule = {
         .setTitle(`Nivel de ${targetUser.username}`)
         .setThumbnail(targetUser.displayAvatarURL())
         .addFields(
+          { name: 'Puesto', value: `**${rankDisplay}**`, inline: true },
           { name: 'Nivel actual', value: `**${progress.level}**`, inline: true },
           { name: 'XP Total', value: `**${progress.totalXp.toLocaleString('es-ES')}**`, inline: true },
           {
             name: 'Rango por hito',
             value: currentMilestone ? `<@&${currentMilestone.roleId}> (Nv. ${currentMilestone.level})` : 'Ninguno aún',
+            inline: true
+          },
+          {
+            name: 'Próxima meta',
+            value: nextMilestone ? `Nv. ${nextMilestone.level} (<@&${nextMilestone.roleId}>)` : '¡Máxima alcanzada!',
             inline: true
           },
           {
