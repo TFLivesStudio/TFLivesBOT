@@ -1,92 +1,104 @@
-# Nori v2.0 (TFLivesBOT) 💙
+# 💙 Nori v3.0 — Go Edition (`TFLivesBOT`)
 
-**Nori** es la mascota oficial de **TFLives**: un bot de Discord modular, bilingüe automático (**ES/EN**), súper ligero (funciona en **~50–60 MB de RAM**, ideal para **Bot-Hosting Free 24/7** con 256 MB RAM / 25% CPU) y fácil de migrar a cualquier VPS, Docker o Railway.
+Mascota oficial y bot multifuncional de **TFLives**, reescrito en **Go puro** para ofrecer la máxima eficiencia en servidores con poca memoria (**~12–25 MB de RAM en reposo** frente a ~50 MB en Node.js), sin librerías nativas (`CGO_ENABLED=0`), con **Dashboard web embebido** y **100% compatible con tu `.env` y base de datos PostgreSQL de la v2**.
 
-Esta guía está escrita **paso a paso para personas que no son programadoras**.
+> **¿Prefieres la versión Node.js/TypeScript v2?** Sigue intacta en la rama `main`. Esta rama (`v3-go`) contiene la edición Go.
 
 ---
 
-## ¿Qué incluye Nori v2?
+## ✨ ¿Qué incluye Nori v3 Go?
 
-| Módulo | Estado | Qué hace |
+- **Identidad consistente (`#509efc`):** Bilingüe automático ES/EN, humor ligero ante coqueteos y rechazo estricto ante temas graves/ilegales (con alerta a logs).
+- **Motor de asistencia offline (35+ temas + skills):** Respuestas modulares desde PostgreSQL, calculadora matemática segura, hora UTC, estadísticas del servidor, moneda, dados, selector, bola 8, piedra/papel/tijera, coincidencia difusa (anti-typos) y contexto personalizado por canal.
+- **Moderación y Automod:** `kick`, `ban` y `softban` **solo** permitidos para cuentas comprometidas (`cuenta_comprometida = true`) con motivo obligatorio. Automod con enlaces, invitaciones, whitelist (ej. `modrinth.com`), spam, menciones masivas y palabras prohibidas.
+- **Sistema de Tickets:** Panel único con 5 categorías, modals cortos, máx. **3 abiertos por usuario**, rol configurable `@tickets`, botones `Reclamar`, `Añadir usuario`, `Quitar usuario`, `Cerrar`, `Reabrir` y `Eliminar canal` (**sin botón de renombrar**), primera atención automática de Nori y transcripción **HTML autocontenida** enviada únicamente a `tickets logs` + copia silenciosa por DM.
+- **Doble sistema de Logs:** `logs` (general) y `tickets logs` (exclusivo de tickets).
+- **Niveles, XP y Top 10:** Cooldown configurable, `/rank` (`/nivel`), roles por hitos conservables (10, 30, 50...) y `/leaderboard` (`/top`) estricto Top 10 con desempate determinístico.
+- **Reglas oficiales (siempre activo, solo manual):** Publica tus reglas Markdown en embeds `#509efc` únicamente cuando tú pulses publicar o uses `/rules publish`.
+- **Tarjetas PNG personalizadas (Bienvenidas siempre activo + Server Boost):** Renderizado puro en Go (fuentes embebidas, sin depender de fuentes del sistema). Editor visual arrastrable en el Dashboard.
+- **Join-to-Create (voz temporal):** Límite por defecto **5 personas**, con panel interactivo de botones/modales/selectores dentro del chat de la sala.
+- **Módulos desactivados por defecto:** `autoroles`, `tempRoles`, `music`, `streamAlerts`, `gameServerStatus` y `minigames` (actívables desde el Dashboard).
+- **Dashboard Web embebido en `PORT`:** OAuth2 de Discord, estado en tiempo real, editor visual de tarjetas, simulador de Nori, gestión de whitelist y `/health` para keep-alive.
+
+---
+
+## ⚙️ Variables de entorno (`.env`)
+
+Usa exactamente el **mismo archivo `.env`** que ya tienes en la v2. Si empiezas desde cero, copia `.env.example` a `.env`:
+
+| Variable | Descripción | Ejemplo |
 |---|---|---|
-| **Reglas Oficiales (Manual)** | 🔒 **Siempre Activo** | Pega tus reglas en Markdown en el Dashboard, revisa la vista previa en embed `#509efc` y **publícalas solo cuando tú pulses publicar** (o `/rules publish`). **Nunca se envían solas.** Ya trae precargadas las Reglas Oficiales de TFLives. |
-| **Bienvenidas (Imagen Custom)** | 🔒 **Siempre Activo** | Genera una **tarjeta PNG personalizada** para cada nuevo miembro. Elige fondo (preset, URL o archivo local), estilo de fuente y **arrastra el avatar y textos** directamente en el editor visual del Dashboard. Prueba con `/welcome-test`. |
-| **Server Boost (Imagen Custom)** | ✅ Activado | Igual que las bienvenidas, pero con su **propio diseño, fondo y posiciones independientes** para agradecer cada boost. Prueba con `/boost-test`. |
-| **Join-to-Create (Voz Temporal)** | ✅ Activado | Crea salas de voz temporales (límite por defecto: **5 personas**) y envía dentro del **chat de texto de la sala** un mini **dashboard con botones y formularios** para: Límite, Renombrar, Bloquear/Desbloquear, Ocultar/Mostrar, Permitir amigo, Expulsar y Transferir dueño. |
-| **Sistema de Tickets** | ✅ Activado | Panel único con **5 categorías** (publicable también en 1 clic desde el Dashboard), modals cortos, máx. **3 tickets abiertos**, atajos `/ticket`, primera atención automática de Nori, mención al rol `@tickets`, botones (`Reclamar`, `Añadir`, `Quitar`, `Cerrar`, `Reabrir` — **sin renombrar**) y **transcripción HTML** fiel a Discord enviada a **`tickets logs`** y por DM. |
-| **Moderación** | ✅ Activado | `/warn`, `/warnings`, `/clearwarns`, `/case`, `/timeout`, `/purge` con razón obligatoria y escalado automático. **`/kick`, `/ban` y `/softban` SOLO funcionan si confirmas que es una cuenta comprometida.** |
-| **Automoderación** | ✅ Activado | Bloquea invitaciones de Discord, enlaces externos (con whitelist editable ej. `modrinth.com`), spam, menciones masivas y palabras prohibidas (`/automod status`, `/automod whitelist`, `/automod badword`). Detecta spam multi-canal de cuentas hackeadas. |
-| **Doble Sistema de Logs** | ✅ Activado | Canal **`logs`** (general: moderación, automod, mensajes/adjuntos, borrado masivo, cambios de apodo/roles, canales y voz) y canal **`tickets logs`** (exclusivo de tickets). |
-| **Niveles, XP y Top 10** | ✅ Activado | XP por escribir, mensajes de subida de nivel configurables, `/rank` (`/nivel`) con puesto global (`#X de Y`) y próxima meta, `/leaderboard` (`/top`) estrictamente **Top 10 sin puestos repetidos** y roles automáticos por metas (ej. 10, 30, 50). |
-| **Motor de Asistencia (Sin API)** | ✅ Activado | Responde al instante en **ES/EN** con **tolerancia a erratas**, **reglas oficiales de TFLives**, **personalidad y humor**, **habilidades en vivo** (hora, miembros/boosts del server, matemáticas, dados `2d6`, moneda, bola 8, piedra/papel/tijera, selector de opciones), respuestas personalizadas en PostgreSQL y **Simulador en vivo** en el Dashboard. |
-| **Autoroles / Roles Temporales / Música** | ⏸️ Desactivado | Implementados y listos para activar desde el Dashboard cuando los necesites (Música usa carga diferida para no consumir RAM mientras está apagada). |
-| **Alertas / Servidores / Minijuegos** | ⏸️ Desactivado | Estructura modular lista para conectar a futuro. |
+| `DISCORD_TOKEN` | Token del bot en Discord Developer Portal | `MTIz...` |
+| `DISCORD_CLIENT_ID` | Application ID / Client ID | `123456789012345678` |
+| `DISCORD_CLIENT_SECRET` | Client Secret (OAuth2) | `abcdef...` |
+| `DISCORD_GUILD_ID` | ID de tu servidor de Discord | `123456789012345678` |
+| `DATABASE_URL` | URL de PostgreSQL | `postgresql://user:pass@host:5432/db` |
+| `PORT` | Puerto HTTP del Dashboard y `/health` | `3000` |
+| `DASHBOARD_URL` | URL pública de tu Dashboard (sin `/` final) | `https://nori.tflives.com` |
+| `SESSION_SECRET` | Clave secreta aleatoria (mín. 16 chars) | `cambia-esto-por-una-clave-larga` |
+| `DB_POOL_MAX` | Máximo de conexiones simultáneas (1–25) | `5` |
+| `LOG_LEVEL` | `debug`, `info`, `warn`, `error` | `info` |
+| `DEFAULT_LANGUAGE` | `es` o `en` | `es` |
+| `AI_PROVIDER_ENABLED` | Opcional, desactivado por defecto | `false` |
 
-Color oficial de todos los embeds de Nori: **`#509efc`**.
-
----
-
-## Dashboard Web v2
-
-Al iniciar sesión con Discord (solo **Dueño del servidor** o rol **Admin**), tienes:
-- **Estado:** Online, latencia, RAM/Heap, uptime, miembros y boosts.
-- **Módulos:** Encendido/apagado en vivo (con candado visual para `Reglas` y `Bienvenidas`).
-- **Canales, Roles y Join-to-Create:** Configuración dinámica de todos los IDs, límite por defecto JTC y mensajes de subida de nivel.
-- **Reglas (Manual):** Editor Markdown + vista previa tipo embed + botón **Publicar en Discord**.
-- **Bienvenidas y Server Boost:** **Editor visual drag-and-drop** con 3 plantillas rápidas (*Clásico Izquierda*, *Centrado Elegante*, *Banner Derecha*), 6 fuentes multiplataforma, subida de fondo local o URL, **Vista previa PNG real del servidor** y botón **Enviar prueba a Discord**.
-- **Tickets:** Vista de tickets recientes + botón para publicar el panel de 5 categorías en 1 clic.
-- **Automod y Mod:** Reglas de automod, whitelist de dominios, palabras prohibidas, escalado y tabla de casos recientes.
-- **Niveles y Top 10:** Ajustes de XP, metas de roles y **Top 10 en vivo**.
-- **Nori + Simulador:** **Simulador en vivo** para probar cómo responde Nori (con idioma y origen detectado) + buscador y editor de respuestas personalizadas.
-- **Contexto por Canal:** Explica a Nori de qué trata cada canal o foro y sus reglas.
-
----
-
-## Guía rápida de inicio en Bot-Hosting (Node 24)
-
-Si Bot-Hosting te muestra el comando por defecto:
-```bash
-cd /home/container && if [ -f package.json ]; then npm install --no-fund --no-audit; fi && exec node ${STARTUP_FILE}
-```
-
-Cámbialo por este (compila TypeScript y arranca cuidando la RAM):
-```bash
-cd /home/container && if [ -f package.json ]; then npm install --no-fund --no-audit && npm run build; fi && exec node --max-old-space-size=192 dist/index.js
-```
-
-Para **Discord Developer Portal → OAuth2 → Redirects**, añade exactamente:
+### Redirect URI en Discord Developer Portal
+En **OAuth2 → Redirects**, agrega exactamente:
 ```text
-https://TU-URL-DE-DASHBOARD/auth/callback
+https://nori.tflives.com/auth/callback
 ```
-*(Ejemplo: `https://nori.tflives.com/auth/callback`, y en tu `.env`: `DASHBOARD_URL=https://nori.tflives.com` sin barra final).*
+*(Si lo pruebas localmente en tu PC, agrega `http://localhost:3000/auth/callback` y usa `DASHBOARD_URL=http://localhost:3000`.)*
 
 ---
 
-## Configuración desde cero (para no programadores)
+## 🚀 Cómo iniciar en Bot-Hosting (Go)
 
-1. **Discord Developer Portal:** Crea una app, copia `DISCORD_CLIENT_ID`, `DISCORD_TOKEN` (activa **Server Members Intent** y **Message Content Intent**), y en OAuth2 copia `DISCORD_CLIENT_SECRET` y agrega tu Redirect URI. Invita al bot marcando `bot` y `applications.commands`.
-2. **PostgreSQL gratuito:** Crea una base de datos en [Neon.tech](https://neon.tech/), [Supabase](https://supabase.com/) o [Railway](https://railway.app/) y copia `DATABASE_URL`. Las tablas y migraciones (`0001_initial.sql` y `0002_v2_features.sql`) se aplican **automáticamente** al encender.
-3. **Archivo `.env`:** Copia `.env.example` como `.env` y rellena `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`, `DATABASE_URL`, `PORT`, `DASHBOARD_URL` y `SESSION_SECRET` (mín. 16 caracteres).
-4. **Endpoint `/health`:** Abre `https://TU-URL-DE-DASHBOARD/health` para comprobar que responde `{"status":"ok","bot":"Nori","version":"2.0.0",...}`.
+1. Crea o cambia tu servidor a un huevo/entorno de **Go**.
+2. Apunta el repositorio a la rama `v3-go`.
+3. Asegúrate de tener tu `.env` configurado (o las variables en el panel).
+4. En **Startup Command**, usa:
+```bash
+cd /home/container && CGO_ENABLED=0 go build -ldflags="-s -w" -o nori ./cmd/nori && exec ./nori
+```
+*(Las migraciones de PostgreSQL se aplican automáticamente al iniciar, usando la misma tabla `_nori_migrations` que Node.js v2.)*
 
 ---
 
-## Comandos para Windows / Desarrollo local
+## 💻 Cómo probar en Windows 10
+
+Con **Go 1.26+** instalado *(Go 1.21+ descarga automáticamente el toolchain necesario)*:
 
 ```powershell
-git clone https://github.com/TFLivesStudio/TFLivesBOT.git
-cd TFLivesBOT
-Copy-Item .env.example .env
-npm install
-npm run build
-npm start
+git clone -b v3-go https://github.com/TFLivesStudio/TFLivesBOT.git nori-go
+cd nori-go
+copy .env.example .env
+# Edita .env con tus datos
+go run ./cmd/nori
 ```
 
-| Comando | Para qué sirve |
-|---|---|
-| `npm run dev` | Modo desarrollo con recarga automática. |
-| `npm run build` | Compila TypeScript a `dist/` y copia migraciones y Dashboard. |
-| `npm start` | Arranca Nori v2 en producción con límite seguro de RAM. |
-| `npm run db:migrate` | Ejecuta migraciones manualmente (también corren solas al arrancar). |
-| `npm test` | Ejecuta toda la suite de tests automatizados. |
+O compilar un ejecutable `.exe` único:
+
+```powershell
+go build -ldflags="-s -w" -o nori.exe ./cmd/nori
+.\nori.exe
+```
+
+---
+
+## 🐳 Docker
+
+```bash
+docker build -t nori-go .
+docker run --env-file .env -p 3000:3000 nori-go
+```
+
+---
+
+## 🧪 Comandos de desarrollo
+
+```bash
+make vet         # Revisión estática
+make test        # Tests unitarios + detector de race conditions
+make build       # Compila bin/nori y bin/migrate
+make build-linux # Compila binarios estáticos Linux amd64 (CGO_ENABLED=0)
+make migrate     # Ejecuta solo migraciones PostgreSQL
+```
